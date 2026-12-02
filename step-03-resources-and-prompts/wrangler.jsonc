@@ -1,0 +1,21 @@
+{
+  // Step 03: resources and prompts on top of the step 02 notes toolset.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-03",
+  "main": "src/index.ts",
+  // The day this step was created. Node.js compatibility is on by default
+  // for dates from 2026-08-04, so no nodejs_compat flag is needed.
+  "compatibility_date": "2026-12-02",
+  "observability": { "enabled": true },
+  // The notes live in Workers KV, which every copy of the Worker can read,
+  // never in the Worker's memory. Step 03 has its own namespace, so its notes
+  // never change step 02's, which stays live while it is graded. Created with
+  //   npx wrangler kv namespace create learn-mcp-step-03-notes
+  // Local dev and tests use a local KV simulation, not this namespace.
+  "kv_namespaces": [
+    {
+      "binding": "NOTES",
+      "id": "0905a3d631ec4f4fa98e709d0ae218c1"
+    }
+  ]
+}
