@@ -1,0 +1,54 @@
+{
+	// Step 04: auth (Better Auth + D1) on top of the step 03 notes server.
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "learn-mcp-step-04",
+	"main": "src/index.ts",
+	// The day this step was created. Node.js compatibility is on by default
+	// for dates from 2026-08-04, so no nodejs_compat flag is needed.
+	"compatibility_date": "2026-12-03",
+	"observability": {
+		"enabled": true
+	},
+	// One copy of Zod in the bundle. The MCP SDK imports "zod/v4" and Better
+	// Auth imports "zod"; esbuild bundles those as two separate copies, and the
+	// Worker then fails at startup with "ZodLazy is not a constructor". Both
+	// names point at the same Zod 4 package, so send them to one copy.
+	"alias": {
+		"zod/v4": "zod"
+	},
+	// Not secrets, so they live here. BETTER_AUTH_URL is this Worker's public
+	// URL: Better Auth builds redirects, cookies and the token issuer from it,
+	// and /mcp on it is the audience every access token is minted for.
+	// .dev.vars overrides it with http://localhost:8787 for `npm run dev`.
+	// BETTER_AUTH_SECRET is a secret: .dev.vars locally, and
+	//   npx wrangler secret put BETTER_AUTH_SECRET
+	// for the deployed Worker.
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-04.iamhaider072.workers.dev"
+	},
+	// The notes live in Workers KV, which every copy of the Worker can read,
+	// never in the Worker's memory. Step 04 has its own namespace, so its notes
+	// never change step 03's, which stays live while it is graded. Created with
+	//   npx wrangler kv namespace create learn-mcp-step-04-notes
+	// Local dev and tests use a local KV simulation, not this namespace.
+	"kv_namespaces": [
+		{
+			"binding": "NOTES",
+			"id": "260c5a6bb9764bc7a22761de0e2328f3"
+		}
+	],
+	// Better Auth keeps users, sessions, companies and OAuth clients and tokens
+	// in D1, and D1 is used only for auth data. Step 04 has its own database.
+	// Created with
+	//   npx wrangler d1 create learn-mcp-step-04-auth
+	// Migrations live in ./migrations and are applied with
+	//   npx wrangler d1 migrations apply learn-mcp-step-04-auth --local|--remote
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-04-auth",
+			"database_id": "6480b0de-cd64-4309-948c-cbc54414041f",
+			"migrations_dir": "migrations"
+		}
+	]
+}
