@@ -1,0 +1,9 @@
+# Copy this file to .dev.vars (git-ignored) for `npm run dev`.
+# Generate a secret with: npx auth secret
+BETTER_AUTH_SECRET=replace-with-a-long-random-secret
+BETTER_AUTH_URL=http://localhost:8787
+# Neon connection string for `npm run dev`: your dev branch, from
+#   neonctl connection-string dev --pooled
+# The deployed Worker gets the step-05 branch with
+#   npx wrangler secret put DATABASE_URL
+DATABASE_URL=postgresql://user:password@host/neondb?sslmode=require
