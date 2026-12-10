@@ -1,0 +1,6 @@
+# Copy this file to .dev.vars (git-ignored) for `npm run dev`.
+# Generate a secret with: npx auth secret
+BETTER_AUTH_SECRET=replace-with-a-long-random-secret
+BETTER_AUTH_URL=http://localhost:8787
+# The database comes through the HYPERDRIVE binding, not a variable here: see
+# CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE in .env.example.

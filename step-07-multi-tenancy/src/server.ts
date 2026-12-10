@@ -1,0 +1,54 @@
+import { env } from "cloudflare:workers";
+import { McpServer } from "@modelcontextprotocol/server";
+import { forTenant } from "./db/client";
+import type { ResolvedTenant } from "./tenant/resolve";
+import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
+import { createAuth } from "./auth/config";
+import { registerCompanySettings } from "./tools/company-settings";
+import { registerCompareDesigns } from "./tools/compare-designs";
+import { registerCreateOrder } from "./tools/create-order";
+import { registerDescribeSchema } from "./tools/describe-schema";
+import { registerGetSalesSummary } from "./tools/get-sales-summary";
+import { registerListCompanyMembers } from "./tools/list-company-members";
+import { registerListMyCompanies } from "./tools/list-my-companies";
+import { registerListOrders } from "./tools/list-orders";
+import { registerMemberTools } from "./tools/members";
+
+// The factory createMcpHandler calls on every request. It must build a NEW
+// server each time: an McpServer can be connected to only one transport at a
+// time, so a shared instance makes overlapping requests fail (or worse, keeps
+// one request's state around for the next).
+//
+// Bindings come from `env` imported from cloudflare:workers, because the
+// handler is created once at module level and calls this without an env.
+//
+// `ctx` is the tenant context for this request: company, user, role and
+// tier (see src/tenant/). It comes from the access token and the membership
+// table, never from tool arguments. `connectionString` reaches the company's
+// own data: the shared database, or its dedicated one (src/db/tenants.ts).
+// Only this file sees it, so no tool knows, or can choose, which it is.
+//
+// The sales tools get `db`, which runs each call in one transaction for the
+// caller's company (src/db/client.ts). Either database is reached through
+// Hyperdrive, logged in as the connector role, so the Worker holds no
+// database password of its own and can't change the schema.
+export function createServer({ ctx, connectionString }: ResolvedTenant): McpServer {
+  const server = new McpServer({ name: "learn-mcp-step-07", version: "1.0.0" });
+  const db = forTenant(connectionString, ctx.orgId);
+  registerDescribeSchema(server, db, ctx);
+  registerAnswerBusinessQuestion(server, db, ctx);
+  registerCompareDesigns(server, db, ctx);
+  registerListOrders(server, db, ctx);
+  registerGetSalesSummary(server, db, ctx);
+  registerCreateOrder(server, db, ctx);
+  registerListCompanyMembers(server, env.AUTH_DB, ctx);
+  // Company tools: settings live with the company's data (so `db`), cached in
+  // KV; memberships live in D1, written through Better Auth's adapter.
+  registerCompanySettings(server, db, env.SETTINGS_CACHE, ctx);
+  registerListMyCompanies(server, env.AUTH_DB, ctx);
+  // Better Auth is built only when a member tool actually runs: building it
+  // starts database work, which must not be left pending on requests that
+  // never use it.
+  registerMemberTools(server, () => createAuth(env), env.AUTH_DB, env.BETTER_AUTH_URL, ctx);
+  return server;
+}

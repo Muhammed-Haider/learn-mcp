@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import { mcpRequest, resultOf } from "./mcp-client";
+
+describe("tools/list", () => {
+  it("lists every tool, and only the four that change things are marked as writing", async () => {
+    const tools = resultOf((await mcpRequest("tools/list", {})).body).tools ?? [];
+    const byName = Object.fromEntries(tools.map((t) => [t.name, t.annotations]));
+
+    expect(Object.keys(byName).sort()).toEqual([
+      "answer_business_question",
+      "compare_designs",
+      "create_order",
+      "describe_schema",
+      "get_company_settings",
+      "get_sales_summary",
+      "invite_member",
+      "list_company_members",
+      "list_my_companies",
+      "list_orders",
+      "remove_member",
+      "update_company_settings",
+    ]);
+    // Only these may change anything; every other tool is read-only.
+    const writers: Record<string, Record<string, boolean>> = {
+      // Adds an order, never removes one; twice makes two orders.
+      create_order: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+      // Overwrites settings in place; the same values twice give the same result.
+      update_company_settings: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      // Adds an invitation; asking again returns the same one.
+      invite_member: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      // Takes a person's access away.
+      remove_member: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    };
+    for (const [name, annotations] of Object.entries(byName)) {
+      expect(annotations, name).toMatchObject(writers[name] ?? { readOnlyHint: true, destructiveHint: false });
+    }
+  });
+
+  // ChatGPT refused to connect while a schema held a Unicode property escape
+  // such as \p{Cc} in a "pattern". Those checks now run server-side only.
+  it("advertises no Unicode property escapes in any schema", async () => {
+    const result = resultOf((await mcpRequest("tools/list", {})).body);
+    expect(JSON.stringify(result.tools)).not.toMatch(/\\\\[pP]\{/);
+  });
+});
