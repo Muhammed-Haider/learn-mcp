@@ -1,0 +1,64 @@
+{
+	// Step 06: production data access on Neon (Hyperdrive, writes, row-level
+	// security), on top of the step 05 sales server.
+	// D1 stays for auth only.
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "learn-mcp-step-06",
+	"main": "src/index.ts",
+	// The step was created on 2026-12-10, but the pinned Workers runtime
+	// (workerd in wrangler 4.170.0) supports dates only up to 2026-12-06, so
+	// this is the newest date it accepts. Node.js compatibility is on by default
+	// for dates from 2026-08-04, so no nodejs_compat flag is needed.
+	"compatibility_date": "2026-12-06",
+	"observability": {
+		"enabled": true
+	},
+	// One copy of Zod in the bundle. The MCP SDK imports "zod/v4" and Better
+	// Auth imports "zod"; esbuild bundles those as two separate copies, and the
+	// Worker then fails at startup with "ZodLazy is not a constructor". Both
+	// names point at the same Zod 4 package, so send them to one copy.
+	"alias": {
+		"zod/v4": "zod"
+	},
+	// Not secrets, so they live here. BETTER_AUTH_URL is this Worker's public
+	// URL: Better Auth builds redirects, cookies and the token issuer from it,
+	// and /mcp on it is the audience every access token is minted for.
+	// .dev.vars overrides it with http://localhost:8787 for `npm run dev`.
+	// BETTER_AUTH_SECRET is a secret: .dev.vars locally, and
+	//   npx wrangler secret put BETTER_AUTH_SECRET
+	// for the deployed Worker.
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-06.iamhaider072.workers.dev"
+	},
+	// Better Auth keeps users, sessions, companies and OAuth clients and tokens
+	// in D1, and D1 is used only for auth data. Step 06 has its own database.
+	// Created with
+	//   npx wrangler d1 create learn-mcp-step-06-auth
+	// Migrations live in ./migrations and are applied with
+	//   npx wrangler d1 migrations apply learn-mcp-step-06-auth --local|--remote
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-06-auth",
+			"database_id": "ad6a3943-c3c9-4518-96e6-a60b6f556ad0",
+			"migrations_dir": "migrations"
+		}
+	],
+	// Neon, through Hyperdrive: a pool of connections Cloudflare keeps open
+	// near the database, so a tool call doesn't pay for a new TLS connection
+	// and Neon doesn't run out of connections under load. The config holds
+	// the connector role's (stockroom_app) connection string to the step-06
+	// branch, so the Worker has no database password of its own. Created with
+	//   npx wrangler hyperdrive create learn-mcp-step-06 --caching-disabled --connection-string="..."
+	// Caching is off: Hyperdrive's cache keys on the SQL text, and the company
+	// is set with set_config, not in the text, so a cached answer for one
+	// company could be handed to another.
+	// For `npm run dev`, CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
+	// in .env points straight at the step-06-dev branch instead.
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "ec6e22c0f85a4cc184d0e17fa7514807"
+		}
+	]
+}
