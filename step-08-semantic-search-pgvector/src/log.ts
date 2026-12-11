@@ -1,0 +1,30 @@
+import type { TenantContext } from "./tenant/context";
+
+// The one place log lines are shaped. Every line is JSON, starts with the
+// company and carries the request id, so one request can be followed from
+// "tenant_routed" (src/tenant/resolve.ts) to any failure. Never arguments,
+// rows, SQL, tokens or connection strings (TENANCY.md, touchpoint 13).
+
+// What goes in the log for an error: its kind, Postgres error code and
+// message, never the whole error object. A Postgres error's `detail` can
+// quote the row that failed ("Key (org_id, email)=(org-a, ali@example.com)
+// already exists"), and logs are read by people and tools that must not see
+// one company's customers (book lesson 19.10).
+export function logSafe(error: unknown): { name: string; code?: string; message: string } {
+  if (!(error instanceof Error)) return { name: "UnknownError", message: "a non-Error value was thrown" };
+  const code = (error as { code?: unknown }).code;
+  return { name: error.name, ...(typeof code === "string" && { code }), message: error.message };
+}
+
+// A tool call that failed for a reason the model can't fix (a database down).
+export function logToolFailure(ctx: TenantContext, tool: string, error: unknown): void {
+  console.error(JSON.stringify({ event: "tool_failed", org_id: ctx.orgId, request_id: ctx.requestId, tool, error: logSafe(error) }));
+}
+
+// Which database a request was routed to: the binding's name, never the
+// connection string, which holds a password.
+export function logTenantRouted(ctx: TenantContext, binding: string): void {
+  console.log(
+    JSON.stringify({ event: "tenant_routed", org_id: ctx.orgId, request_id: ctx.requestId, user_id: ctx.userId, role: ctx.role, tier: ctx.tier, db_binding: binding }),
+  );
+}

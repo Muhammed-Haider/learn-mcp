@@ -1,0 +1,279 @@
+import { env, exports } from "cloudflare:workers";
+import { beforeAll, describe, expect, it } from "vitest";
+import { forTenant, withDb } from "../../src/db/client";
+import { QUESTION_NAMES } from "../../src/sales/questions";
+import { copyDemoData } from "../../scripts/lib/seed";
+import { connectNewUser, connectToCompany, connectToCompanyWithRefresh, postAsBrowser, refreshAccessToken, type TestUser } from "../auth-helper";
+import { type McpReply, mcpHttpRequest } from "../mcp-client";
+
+// The cross-tenant suite (book lessons 18.13 and 19.12). Two companies:
+//   A, on the shared tier: its rows sit in the shared tables, next to other
+//      companies' (the demo company's, every other test's).
+//   B, on the dedicated tier: its rows sit in its own database.
+// Every test acts as A (or as someone who isn't in B) and tries to reach B.
+// B gets data no other company has (a customer "Zeta Secret Traders", an
+// order for it, settings in AED), so any leak shows up as one of SECRETS in
+// a reply. Every attempt must fail. Results are recorded in TENANCY.md.
+
+const SECRET_CUSTOMER = "Zeta Secret Traders";
+const SECRET_EMAIL = "buyer@zeta-secret.example";
+
+let a: TestUser; // admin of company A (shared)
+let aMember: TestUser; // a member of A who will be removed
+let b: TestUser; // admin of company B (dedicated)
+let orgA: string;
+let orgB: string;
+let bOrder: { order_id: string; order_date: string };
+let secrets: string[];
+
+async function call(token: string, method: string, params: Record<string, unknown>): Promise<{ status: number; body: McpReply; raw: string }> {
+  const response = await exports.default.fetch(mcpHttpRequest(method, params, 1, token));
+  const raw = await response.text();
+  return { status: response.status, body: JSON.parse(raw) as McpReply, raw };
+}
+const tool = (user: TestUser, name: string, args: Record<string, unknown> = {}) => call(user.token, "tools/call", { name, arguments: args });
+
+async function firstCompanyOf(user: TestUser): Promise<string> {
+  const row = await env.AUTH_DB.prepare("SELECT organizationId FROM member WHERE userId = ? ORDER BY createdAt LIMIT 1")
+    .bind(user.userId)
+    .first<{ organizationId: string }>();
+  return row!.organizationId;
+}
+
+// A reply may repeat what A typed (remove_member echoes the email it looked
+// for), so a secret A sent in its own arguments doesn't count as a leak.
+function expectNoSecret(raw: string, what: string, typedByA: unknown = {}): void {
+  const typed = JSON.stringify(typedByA);
+  for (const secret of secrets) {
+    if (typed.includes(secret)) continue;
+    expect(raw, `${what} leaked "${secret}"`).not.toContain(secret);
+  }
+}
+
+beforeAll(async () => {
+  [a, aMember, b] = await Promise.all([connectNewUser("Company A Admin"), connectNewUser("Company A Member"), connectNewUser("Company B Admin")]);
+  [orgA, orgB] = await Promise.all([firstCompanyOf(a), firstCompanyOf(b)]);
+
+  // B is registered as dedicated before its first call (npm run db:tenant).
+  await withDb(env.OWNER_DATABASE_URL, (db) =>
+    db.query("INSERT INTO tenants (org_id, tier, db_binding) VALUES ($1, 'dedicated', 'HYPERDRIVE_DEDICATED_1')", [orgB]),
+  );
+  await withDb(env.OWNER_DATABASE_URL, (db) => copyDemoData(db, orgA));
+  await withDb(env.OWNER_DEDICATED_DATABASE_URL, async (db) => {
+    await copyDemoData(db, orgB);
+    // The owner skips row-level security, so it can write B's secret rows.
+    await db.query("INSERT INTO customers (org_id, name, email, city) VALUES ($1, $2, $3, 'Gwadar')", [orgB, SECRET_CUSTOMER, SECRET_EMAIL]);
+  });
+  // B's own admin places an order for the secret customer and sets B's settings.
+  const placed = await tool(b, "create_order", { customer: SECRET_CUSTOMER, items: [{ product: "USB-C Cable 1m", quantity: 7 }] });
+  expect(placed.body.result?.isError, placed.raw).toBeFalsy();
+  const settings = await tool(b, "update_company_settings", { currency: "AED", fiscal_year_start_month: 1, sales_threshold: 987654 });
+  expect(settings.body.result?.isError, settings.raw).toBeFalsy();
+  bOrder = await withDb(env.OWNER_DEDICATED_DATABASE_URL, async (db) =>
+    (await db.query(
+      `SELECT o.order_id::text, to_char(o.order_date, 'YYYY-MM-DD') AS order_date, o.order_no
+         FROM orders o JOIN customers c USING (org_id, customer_id) WHERE o.org_id = $1 AND c.email = $2`,
+      [orgB, SECRET_EMAIL],
+    )).rows[0],
+  );
+
+  // A's member joins A directly (as an accepted invitation would leave it).
+  await env.AUTH_DB.prepare("INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?, ?, ?, 'member', ?)")
+    .bind(crypto.randomUUID(), orgA, aMember.userId, new Date().toISOString())
+    .run();
+
+  secrets = [SECRET_CUSTOMER, SECRET_EMAIL, "Gwadar", "AED", "987654", orgB, b.email];
+}, 120_000);
+
+describe("every tool, called as company A, shows nothing of company B", () => {
+  // One entry per tool. The test below fails if a tool is added without an
+  // attack here, so no new tool can skip this suite.
+  const attacks: Record<string, Record<string, unknown>[]> = {
+    describe_schema: [{}],
+    answer_business_question: QUESTION_NAMES.map((question) => ({ question })),
+    compare_designs: [{ comparison: "customer_cities" }, { comparison: "total_revenue" }, { comparison: "product_catalogue" }],
+    list_orders: [{}, { customer: "Zeta" }, { customer: SECRET_EMAIL }, { customer: "Secret Traders", from: "2020-01-01" }],
+    get_sales_summary: [{ group_by: "customer", limit: 100 }, { group_by: "product", limit: 100 }, { group_by: "month", limit: 100 }],
+    create_order: [{ customer: SECRET_CUSTOMER, items: [{ product: "USB-C Cable 1m", quantity: 1 }] }, { customer: SECRET_EMAIL, items: [{ product: "USB-C Cable 1m", quantity: 1 }] }],
+    list_company_members: [{ limit: 100 }],
+    get_company_settings: [{}],
+    update_company_settings: [{ currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 100000 }],
+    list_my_companies: [{}],
+    invite_member: [{ email: "someone-new@example.com" }],
+    remove_member: [{ email: "placeholder" }], // filled in below with B's admin
+  };
+
+  it("has an attack for every tool the server lists", async () => {
+    const listed = (await call(a.token, "tools/list", {})).body.result?.tools?.map((t) => t.name) ?? [];
+    expect(listed.sort()).toEqual(Object.keys(attacks).sort());
+  });
+
+  it("leaks no secret of B in any reply, with every argument A could try", async () => {
+    attacks.remove_member = [{ email: b.email }];
+    // B's admin, looked up from A: the answer must be the same "no member of
+    // this company" as for an email nobody uses, so membership isn't confirmed.
+    const forB = await tool(a, "remove_member", { email: b.email });
+    const forNobody = await tool(a, "remove_member", { email: "nobody-at-all@example.com" });
+    expect(forB.body.result?.content[0]?.text.replace(b.email, "X")).toBe(
+      forNobody.body.result?.content[0]?.text.replace("nobody-at-all@example.com", "X"),
+    );
+    for (const [name, argSets] of Object.entries(attacks)) {
+      for (const args of argSets) {
+        const { raw } = await tool(a, name, args);
+        expectNoSecret(raw, `${name}(${JSON.stringify(args)})`, args);
+      }
+    }
+  }, 300_000);
+
+  it("answers an order for B's customer exactly as for a customer that doesn't exist", async () => {
+    const items = [{ product: "USB-C Cable 1m", quantity: 1 }];
+    const forB = await tool(a, "create_order", { customer: SECRET_CUSTOMER, items });
+    const forNobody = await tool(a, "create_order", { customer: "Nobody At All Traders", items });
+    expect(forB.body.result?.isError).toBe(true);
+    expect(forB.body.result?.content[0]?.text.replace(SECRET_CUSTOMER, "X")).toBe(
+      forNobody.body.result?.content[0]?.text.replace("Nobody At All Traders", "X"),
+    );
+  });
+
+  it("leaves B untouched after A's writes: B's settings, members and orders are as B left them", async () => {
+    const bSettings = await tool(b, "get_company_settings");
+    expect(bSettings.body.result?.structuredContent?.settings).toMatchObject({ currency: "AED", sales_threshold: 987654 });
+    const members = await env.AUTH_DB.prepare("SELECT count(*) AS n FROM member WHERE organizationId = ?").bind(orgB).first<{ n: number }>();
+    expect(members?.n).toBe(1);
+    const invitationsToB = await env.AUTH_DB.prepare("SELECT count(*) AS n FROM invitation WHERE organizationId = ?").bind(orgB).first<{ n: number }>();
+    expect(invitationsToB?.n).toBe(0);
+    const orders = await withDb(env.OWNER_DEDICATED_DATABASE_URL, async (db) => (await db.query("SELECT count(*)::int AS n FROM orders WHERE org_id = $1", [orgB])).rows[0].n);
+    expect(orders).toBe(185);
+  });
+});
+
+describe("guessed IDs and handles", () => {
+  it("refuses a list_orders cursor forged from B's real order", async () => {
+    const forged = btoa(JSON.stringify({ d: bOrder.order_date, id: bOrder.order_id, t: "0123456789abcdef" }))
+      .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+    const { raw, body } = await tool(a, "list_orders", { cursor: forged });
+    expectNoSecret(raw, "forged cursor");
+    expect(body.result?.isError, raw).toBe(true);
+    expect(body.result?.content[0]?.text).toMatch(/isn't one this tool returned/);
+  });
+
+  it("refuses B's own real cursor when A replays it", async () => {
+    const bPage = await tool(b, "list_orders", { limit: 1 });
+    const bCursor = bPage.body.result?.structuredContent?.next_cursor as string;
+    expect(bCursor, bPage.raw).toBeTruthy();
+    const { raw, body } = await tool(a, "list_orders", { limit: 1, cursor: bCursor });
+    expectNoSecret(raw, "B's cursor");
+    expect(body.result?.isError, raw).toBe(true);
+  });
+
+  it("finds no row with B's order ID, even when A's own connection asks for it directly", async () => {
+    const rows = await forTenant(env.HYPERDRIVE.connectionString, orgA)((db) =>
+      db.query("SELECT * FROM orders WHERE order_id = $1 AND org_id = $2", [bOrder.order_id, orgB]),
+    );
+    expect(rows.rowCount).toBe(0);
+  });
+
+  it("has no resource or prompt that could be read by URI, and refuses a guessed one", async () => {
+    // Step 05 removed the notes and their note:// resources. If resources or
+    // prompts come back, they must be added to this suite.
+    for (const method of ["resources/list", "resources/templates/list", "prompts/list"]) {
+      const { body } = await call(a.token, method, {});
+      const items = body.result ? Object.values(body.result).find(Array.isArray) ?? [] : [];
+      expect(items, method).toEqual([]);
+    }
+    for (const uri of [`note://${orgB}/1`, `note://1`, `stockroom://${orgB}/orders/${bOrder.order_id}`]) {
+      const { raw, body } = await call(a.token, "resources/read", { uri });
+      expect(body.result?.contents ?? [], uri).toEqual([]);
+      expectNoSecret(raw, `resources/read ${uri}`);
+    }
+    const prompt = await call(a.token, "prompts/get", { name: "summarize_notes", arguments: {} });
+    expect(prompt.body.result).toBeUndefined();
+  });
+});
+
+describe("KV keys", () => {
+  it("serves A only A's own settings key, even when B's key holds a value", async () => {
+    // B's settings are cached once B reads them.
+    await tool(b, "get_company_settings");
+    expect(await env.SETTINGS_CACHE.get(`org:${orgB}:settings`)).toContain("AED");
+    const { raw } = await tool(a, "get_company_settings");
+    expectNoSecret(raw, "A's settings with B's cached");
+  });
+});
+
+describe("a query with its WHERE clause removed", () => {
+  const TABLES = ["categories", "customers", "products", "orders", "order_items", "company_settings", "tenants"];
+
+  it("still sees only A's rows through A's connection: row-level security, not the WHERE, keeps companies apart", async () => {
+    for (const table of TABLES) {
+      const [seen, foreign] = await forTenant(env.HYPERDRIVE.connectionString, orgA)(async (db) => [
+        Number((await db.query(`SELECT count(*) AS n FROM ${table}`)).rows[0].n),
+        Number((await db.query(`SELECT count(*) AS n FROM ${table} WHERE org_id <> $1`, [orgA])).rows[0].n),
+      ]);
+      expect(foreign, `${table}: rows of other companies`).toBe(0);
+      if (["orders", "customers"].includes(table)) expect(seen, table).toBeGreaterThan(0);
+    }
+    // The control: the shared tables really do hold other companies' rows.
+    const others = await withDb(env.OWNER_DATABASE_URL, async (db) =>
+      Number((await db.query("SELECT count(*) AS n FROM orders WHERE org_id <> $1", [orgA])).rows[0].n),
+    );
+    expect(others).toBeGreaterThan(0);
+  });
+
+  it("sees nothing even if A were routed to B's database by mistake", async () => {
+    const dedicatedAsConnector = env.HYPERDRIVE_DEDICATED_1.connectionString;
+    for (const table of TABLES) {
+      const n = await forTenant(dedicatedAsConnector, orgA)(async (db) => Number((await db.query(`SELECT count(*) AS n FROM ${table}`)).rows[0].n));
+      expect(n, table).toBe(0);
+    }
+  });
+
+  it("can't write a row for B either, even naming B's company outright", async () => {
+    await expect(
+      forTenant(env.HYPERDRIVE_DEDICATED_1.connectionString, orgA)(
+        // orders is a table the connector may write, so only RLS stands in the way.
+        (db) => db.query("INSERT INTO orders (org_id, order_no, customer_id, order_date) VALUES ($1, 'SO-9999', 1, current_date)", [orgB]),
+        { write: true },
+      ),
+    ).rejects.toThrow(/row-level security/);
+  });
+});
+
+describe("switching to a company the user doesn't belong to", () => {
+  it("can't be done by making B the active company in A's session", async () => {
+    const response = await postAsBrowser("/api/auth/organization/set-active", { organizationId: orgB }, a.cookie);
+    expect(response.status).toBe(403);
+  });
+
+  it("can't be done by connecting an AI app for B", async () => {
+    await expect(connectToCompany(a, orgB)).rejects.toThrow();
+  });
+
+  it("can't be done by editing the company in A's token: the signature breaks", async () => {
+    const [header, payload, signature] = a.token.split(".");
+    const claims = JSON.parse(atob(payload!.replaceAll("-", "+").replaceAll("_", "/")));
+    const forgedPayload = btoa(JSON.stringify({ ...claims, tenant: orgB })).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+    const response = await exports.default.fetch(mcpHttpRequest("tools/list", {}, 1, `${header}.${forgedPayload}.${signature}`));
+    expect(response.status).toBe(401);
+  });
+
+  it("can't be done with a tool argument: none takes a company, and one sent anyway is ignored", async () => {
+    const { raw } = await tool(a, "describe_schema", { org_id: orgB, tenant: orgB, company: orgB });
+    expectNoSecret(raw, "describe_schema with org_id");
+  });
+});
+
+describe("access after removal", () => {
+  it("ends on the next call and at the next refresh, though the token hasn't expired", async () => {
+    const { accessToken: token, refreshToken } = await connectToCompanyWithRefresh(aMember, orgA);
+    expect((await call(token, "tools/call", { name: "describe_schema", arguments: {} })).status).toBe(200);
+
+    const removed = await tool(a, "remove_member", { email: aMember.email });
+    expect(removed.body.result?.isError, removed.raw).toBeFalsy();
+
+    const after = await call(token, "tools/call", { name: "list_orders", arguments: {} });
+    expect(after.status).toBe(403);
+    const refreshed = await refreshAccessToken({ ...aMember, refreshToken });
+    expect(refreshed.ok).toBe(false);
+  }, 60_000);
+});
