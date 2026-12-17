@@ -1,6 +1,6 @@
 import pg from "pg";
 import { copyDemoData } from "./lib/seed.ts";
-import { ownerUrlVariable } from "./lib/tenant-databases.ts";
+import { companyDatabaseUrl } from "./lib/company-database.ts";
 
 // npm run db:seed -- <your-company-id>
 // Copies the demo sales data into your own company, so your signed-in
@@ -9,7 +9,7 @@ import { ownerUrlVariable } from "./lib/tenant-databases.ts";
 // company, its own database (MIGRATION_DATABASE_URL_<binding>).
 //
 // Your company ID is the Better Auth organization ID in this step's D1:
-//   npx wrangler d1 execute learn-mcp-step-08-auth --local  --command "SELECT id, name FROM organization"
+//   npx cf d1 raw --local (database learn-mcp-step-08-auth; see npx cf d1 raw --help) with "SELECT id, name FROM organization"
 //   (use --remote instead of --local for the deployed server)
 
 const orgId = process.argv[2];
@@ -19,29 +19,9 @@ if (!orgId || !url) {
   process.exit(1);
 }
 
-// Where does this company's data live? The tenants table in the shared
-// database says; the owner can read every company's row.
-async function targetUrl(sharedUrl: string, org: string): Promise<string> {
-  const shared = new pg.Client({ connectionString: sharedUrl });
-  await shared.connect();
-  try {
-    const { rows } = await shared.query<{ db_binding: string | null }>(
-      "SELECT db_binding FROM tenants WHERE org_id = $1 AND tier = 'dedicated'",
-      [org],
-    );
-    const binding = rows[0]?.db_binding;
-    if (!binding) return sharedUrl;
-    const dedicated = process.env[ownerUrlVariable(binding)];
-    if (!dedicated) throw new Error(`Company ${org} is dedicated (${binding}); set ${ownerUrlVariable(binding)} in .env.`);
-    return dedicated;
-  } finally {
-    await shared.end();
-  }
-}
-
 let client: pg.Client | undefined;
 try {
-  const target = await targetUrl(url, orgId);
+  const target = await companyDatabaseUrl(url, orgId);
   console.log(`Seeding ${new URL(target).hostname}${new URL(target).pathname}`);
   client = new pg.Client({ connectionString: target });
   client.on("error", (error) => console.error("Postgres connection error", error));

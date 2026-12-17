@@ -2,15 +2,17 @@ import { describe, expect, it } from "vitest";
 import { mcpRequest, resultOf } from "./mcp-client";
 
 describe("tools/list", () => {
-  it("lists every tool, and only the four that change things are marked as writing", async () => {
+  it("lists every tool, and only the five that change things are marked as writing", async () => {
     const tools = resultOf((await mcpRequest("tools/list", {})).body).tools ?? [];
     const byName = Object.fromEntries(tools.map((t) => [t.name, t.annotations]));
 
     expect(Object.keys(byName).sort()).toEqual([
+      "add_policy_document",
       "answer_business_question",
       "compare_designs",
       "create_order",
       "describe_schema",
+      "find_products",
       "get_company_settings",
       "get_sales_summary",
       "invite_member",
@@ -18,6 +20,7 @@ describe("tools/list", () => {
       "list_my_companies",
       "list_orders",
       "remove_member",
+      "search_sales_policy",
       "update_company_settings",
     ]);
     // Only these may change anything; every other tool is read-only.
@@ -28,6 +31,8 @@ describe("tools/list", () => {
       update_company_settings: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       // Adds an invitation; asking again returns the same one.
       invite_member: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      // Replaces a whole policy document (the old rules go); the same document twice gives the same result.
+      add_policy_document: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
       // Takes a person's access away.
       remove_member: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     };

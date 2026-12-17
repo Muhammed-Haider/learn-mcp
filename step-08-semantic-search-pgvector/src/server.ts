@@ -2,17 +2,21 @@ import { env } from "cloudflare:workers";
 import { McpServer } from "@modelcontextprotocol/server";
 import { forTenant } from "./db/client";
 import type { ResolvedTenant } from "./tenant/resolve";
+import { registerAddPolicyDocument } from "./tools/add-policy-document";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
 import { createAuth } from "./auth/config";
 import { registerCompanySettings } from "./tools/company-settings";
 import { registerCompareDesigns } from "./tools/compare-designs";
 import { registerCreateOrder } from "./tools/create-order";
 import { registerDescribeSchema } from "./tools/describe-schema";
+import { registerFindProducts } from "./tools/find-products";
 import { registerGetSalesSummary } from "./tools/get-sales-summary";
 import { registerListCompanyMembers } from "./tools/list-company-members";
 import { registerListMyCompanies } from "./tools/list-my-companies";
 import { registerListOrders } from "./tools/list-orders";
 import { registerMemberTools } from "./tools/members";
+import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
+import { embed } from "./search/embed";
 
 // The factory createMcpHandler calls on every request. It must build a NEW
 // server each time: an McpServer can be connected to only one transport at a
@@ -41,6 +45,13 @@ export function createServer({ ctx, connectionString }: ResolvedTenant): McpServ
   registerListOrders(server, db, ctx);
   registerGetSalesSummary(server, db, ctx);
   registerCreateOrder(server, db, ctx);
+  // Search by meaning (step 08): the question is embedded in the Worker
+  // (Workers AI, or the test embedder in tests), then searched inside the
+  // same company transaction as every other tool.
+  const embedTexts = (texts: string[]) => embed(env, texts);
+  registerSearchSalesPolicy(server, db, ctx, embedTexts);
+  registerFindProducts(server, db, ctx, embedTexts);
+  registerAddPolicyDocument(server, db, ctx, embedTexts);
   registerListCompanyMembers(server, env.AUTH_DB, ctx);
   // Company tools: settings live with the company's data (so `db`), cached in
   // KV; memberships live in D1, written through Better Auth's adapter.

@@ -21,7 +21,7 @@ export const DEMO_ORG_ID = "demo-stockroom";
 const TABLES = [
   { table: "categories", columns: "category_id, name" },
   { table: "customers", columns: "customer_id, name, email, city" },
-  { table: "products", columns: "product_id, category_id, name, list_price" },
+  { table: "products", columns: "product_id, category_id, name, list_price, description" },
   { table: "orders", columns: "order_id, order_no, customer_id, order_date" },
   { table: "order_items", columns: "order_id, product_id, quantity, unit_price" },
 ] as const;

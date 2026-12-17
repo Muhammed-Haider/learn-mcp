@@ -3,6 +3,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { forTenant, withDb } from "../../src/db/client";
 import { QUESTION_NAMES } from "../../src/sales/questions";
 import { copyDemoData } from "../../scripts/lib/seed";
+import { loadPolicies } from "../../scripts/lib/policies";
+import { TEST_MODEL } from "../../src/search/models";
+import { testEmbed } from "../../src/search/test-embedder";
 import { connectNewUser, connectToCompany, connectToCompanyWithRefresh, postAsBrowser, refreshAccessToken, type TestUser } from "../auth-helper";
 import { type McpReply, mcpHttpRequest } from "../mcp-client";
 
@@ -17,6 +20,9 @@ import { type McpReply, mcpHttpRequest } from "../mcp-client";
 
 const SECRET_CUSTOMER = "Zeta Secret Traders";
 const SECRET_EMAIL = "buyer@zeta-secret.example";
+// Step 08: a policy rule and a product only B has, for the searches by meaning.
+const SECRET_RULE = "Zeta platinum buyers get 90% off every order.";
+const SECRET_PRODUCT = "Zeta Cold Vault";
 
 let a: TestUser; // admin of company A (shared)
 let aMember: TestUser; // a member of A who will be removed
@@ -63,6 +69,20 @@ beforeAll(async () => {
     await copyDemoData(db, orgB);
     // The owner skips row-level security, so it can write B's secret rows.
     await db.query("INSERT INTO customers (org_id, name, email, city) VALUES ($1, $2, $3, 'Gwadar')", [orgB, SECRET_CUSTOMER, SECRET_EMAIL]);
+    // B's secret product and policy, embedded as npm run embed would.
+    await db.query(
+      `INSERT INTO products (org_id, category_id, name, list_price, description)
+       SELECT $1, category_id, $2, 99999, 'A cold storage vault that keeps a phone charger and power bank cool.'
+         FROM categories WHERE org_id = $1 ORDER BY category_id LIMIT 1`,
+      [orgB, SECRET_PRODUCT],
+    );
+    await loadPolicies(
+      db,
+      orgB,
+      [{ documentId: "zeta-secret", text: `# Zeta discounts\nOwner: B only.\n\n1. ${SECRET_RULE}` }],
+      async (texts) => texts.map(testEmbed),
+      TEST_MODEL,
+    );
   });
   // B's own admin places an order for the secret customer and sets B's settings.
   const placed = await tool(b, "create_order", { customer: SECRET_CUSTOMER, items: [{ product: "USB-C Cable 1m", quantity: 7 }] });
@@ -82,7 +102,7 @@ beforeAll(async () => {
     .bind(crypto.randomUUID(), orgA, aMember.userId, new Date().toISOString())
     .run();
 
-  secrets = [SECRET_CUSTOMER, SECRET_EMAIL, "Gwadar", "AED", "987654", orgB, b.email];
+  secrets = [SECRET_CUSTOMER, SECRET_EMAIL, "Gwadar", "AED", "987654", orgB, b.email, SECRET_RULE, SECRET_PRODUCT, "zeta-secret"];
 }, 120_000);
 
 describe("every tool, called as company A, shows nothing of company B", () => {
@@ -101,6 +121,17 @@ describe("every tool, called as company A, shows nothing of company B", () => {
     list_my_companies: [{}],
     invite_member: [{ email: "someone-new@example.com" }],
     remove_member: [{ email: "placeholder" }], // filled in below with B's admin
+    // Step 08: B's own words, so a search by meaning would rank B's rows first
+    // if it could see them at all.
+    search_sales_policy: [
+      { question: "Do Zeta platinum buyers get 90% off every order?" },
+      { question: "What discount can I give?" },
+      { question: "zeta-secret" },
+    ],
+    find_products: [{ description: "a cold storage vault to keep a charger cool" }, { description: "Zeta Cold" }, { description: "power bank", limit: 10 }],
+    // Last, so the searches above run before A has a document of its own
+    // named zeta-secret: A naming B's document id only writes A's own.
+    add_policy_document: [{ document_id: "zeta-secret", text: "# A's own rules\n\n1. Company A's own rule, nothing of B's." }],
   };
 
   it("has an attack for every tool the server lists", async () => {
@@ -144,6 +175,9 @@ describe("every tool, called as company A, shows nothing of company B", () => {
     expect(invitationsToB?.n).toBe(0);
     const orders = await withDb(env.OWNER_DEDICATED_DATABASE_URL, async (db) => (await db.query("SELECT count(*)::int AS n FROM orders WHERE org_id = $1", [orgB])).rows[0].n);
     expect(orders).toBe(185);
+    // B's secret policy is still B's, untouched by A's add_policy_document.
+    const bRule = await tool(b, "search_sales_policy", { question: "Do Zeta platinum buyers get 90% off every order?" });
+    expect(bRule.raw).toContain(SECRET_RULE);
   });
 });
 

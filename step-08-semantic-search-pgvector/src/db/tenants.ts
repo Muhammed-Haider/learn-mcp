@@ -41,7 +41,7 @@ export async function readTenancy(sharedConnectionString: string, orgId: string)
     : { tier: "shared", binding: SHARED_BINDING };
 }
 
-// The connection string behind a binding, or null when wrangler.jsonc has no
+// The connection string behind a binding, or null when cloudflare.config.ts has no
 // such Hyperdrive binding (a dedicated company whose database isn't wired up
 // yet). The caller refuses the request then, rather than fall back to the
 // shared database, where the company's data must never be written.

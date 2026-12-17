@@ -4,7 +4,7 @@
 //
 // The shared database is MIGRATION_DATABASE_URL. Each dedicated database is
 // MIGRATION_DATABASE_URL_<binding>, named after its Hyperdrive binding in
-// wrangler.jsonc, for example MIGRATION_DATABASE_URL_HYPERDRIVE_DEDICATED_1.
+// cloudflare.config.ts, for example MIGRATION_DATABASE_URL_HYPERDRIVE_DEDICATED_1.
 
 export const BINDING_PATTERN = /^HYPERDRIVE_[A-Z0-9_]+$/;
 const PREFIX = "MIGRATION_DATABASE_URL_";

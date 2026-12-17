@@ -66,14 +66,14 @@ export async function resolveTenant(env: Env, claims: { sub?: string; [claim: st
     if (error instanceof DatabaseUnavailableError) return { ok: false, reason: "database-down" };
     throw error;
   }
-  // Fails closed: a dedicated company whose binding isn't in wrangler.jsonc
+  // Fails closed: a dedicated company whose binding isn't in cloudflare.config.ts
   // is refused, never sent to the shared database instead.
   const connectionString = connectionStringFor(env, tenancy.binding);
   if (!connectionString) return { ok: false, reason: "no-database" };
 
   const ctx: TenantContext = { ...identity, role, tier: tenancy.tier, requestId: crypto.randomUUID() };
   // One line per request saying which database this company was routed to,
-  // so `wrangler tail` (or the dashboard's Logs) shows the router at work.
+  // so `npx cf observability tail` (or the dashboard's Logs) shows the router at work.
   logTenantRouted(ctx, tenancy.binding);
   return { ok: true, ctx, connectionString };
 }

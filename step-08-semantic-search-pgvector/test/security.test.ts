@@ -124,7 +124,7 @@ describe("secrets", () => {
 
 // Calls the Worker's fetch handler directly. (Sending an OPTIONS request
 // with an Origin header through the test runner's own entry point hangs,
-// so these requests skip it; under wrangler dev they behave the same.)
+// so these requests skip it; under cf dev they behave the same.)
 function callWorker(request: Request): Promise<Response> {
   // The cast: a test-made Request lacks the Cloudflare edge fields (cf) a real one has.
   return worker.fetch(request as Parameters<typeof worker.fetch>[0], env, createExecutionContext());

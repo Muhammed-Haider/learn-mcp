@@ -1,5 +1,5 @@
 import pg from "pg";
-import { logSafe } from "../log";
+import { logSafe } from "../log.ts";
 
 // The only file in the Worker that talks to Neon. Tools get a runner from
 // forTenant() and a connected client for the length of one transaction; they

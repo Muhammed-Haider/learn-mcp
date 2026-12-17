@@ -41,7 +41,7 @@ export function createAuth(env: AuthEnv, database: D1Database | DatabaseSync = e
   // session cookies and the OAuth query strings, and encrypts the token
   // signing keys stored in D1.
   if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32) {
-    throw new Error("BETTER_AUTH_SECRET is missing or shorter than 32 characters. Set it in .dev.vars or with wrangler secret put.");
+    throw new Error("BETTER_AUTH_SECRET is missing or shorter than 32 characters. Set it in .dev.vars or with npx cf workers secrets update.");
   }
   const mcpResource = mcpResourceUrl(env);
 
@@ -72,12 +72,12 @@ export function createAuth(env: AuthEnv, database: D1Database | DatabaseSync = e
 
   const auth = betterAuth({
     appName: "Stockroom (learn-mcp step 08)",
-    // The public URL of this Worker. From .dev.vars locally, from wrangler.jsonc
+    // The public URL of this Worker. From .dev.vars locally, from cloudflare.config.ts
     // "vars" when deployed. Used for redirects, cookies and the token issuer.
     baseURL: env.BETTER_AUTH_URL,
     basePath: AUTH_BASE_PATH,
     // Signs cookies and the signed OAuth query strings. A secret: .dev.vars
-    // locally, `wrangler secret put BETTER_AUTH_SECRET` in production.
+    // locally, `npx cf workers secrets update BETTER_AUTH_SECRET` in production.
     secret: env.BETTER_AUTH_SECRET,
     // D1 is passed straight in: Better Auth spots a D1 binding and uses its
     // built-in Kysely D1 dialect. D1 holds auth data only (users, sessions,

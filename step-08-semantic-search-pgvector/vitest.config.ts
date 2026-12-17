@@ -20,11 +20,20 @@ process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE = database.
 process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_DEDICATED_1 = database.dedicatedAppUrl;
 
 // Runs the tests inside the Workers runtime (workerd), using this step's
-// wrangler.jsonc, so they exercise the same code that gets deployed.
+// cloudflare.config.ts (config: true), so they exercise the same code that
+// gets deployed.
 export default defineConfig({
+  // The same single copy of Zod as vite.config.ts (see the comment there).
+  resolve: {
+    alias: [{ find: /^zod\/v4$/, replacement: "zod" }],
+  },
   plugins: [
     cloudflareTest({
-      wrangler: { configPath: "./wrangler.jsonc" },
+      config: true,
+      // Never reach Cloudflare from a test: the AI binding stays local (and
+      // unused, because EMBEDDINGS is "test"), so tests and CI need no
+      // network and no Cloudflare login.
+      remoteBindings: false,
       miniflare: {
         bindings: {
           // Tests talk to https://example.com/mcp, so that is the server's
@@ -32,6 +41,8 @@ export default defineConfig({
           BETTER_AUTH_URL: "https://example.com",
           BETTER_AUTH_SECRET: "test-only-secret-at-least-32-characters-long",
           TEST_MIGRATIONS: migrations,
+          // The deterministic test embedder instead of Workers AI.
+          EMBEDDINGS: "test",
           // The owner, only for test setup and schema checks. The Worker
           // itself never gets an owner connection string.
           OWNER_DATABASE_URL: database.ownerUrl,

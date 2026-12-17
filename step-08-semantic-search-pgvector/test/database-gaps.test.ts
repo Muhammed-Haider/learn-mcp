@@ -6,8 +6,12 @@ import { logSafe } from "../src/tools/errors";
 // The gaps row-level security doesn't cover by itself (book lesson 19.10),
 // checked in the catalogue of the real test database.
 
-// The five sales tables, and each company's settings (migration 0008).
-const TABLES = ["categories", "customers", "products", "orders", "order_items", "company_settings"];
+// The five sales tables, each company's settings (migration 0008), and the
+// policy documents and passages for search by meaning (migration 0009).
+const TABLES = [
+  "categories", "customers", "products", "orders", "order_items", "company_settings",
+  "policy_documents", "policy_passages",
+];
 
 const asOwner = <T>(sql: string, params: unknown[] = []) =>
   withDb(env.OWNER_DATABASE_URL, async (db) => (await db.query(sql, params)).rows as T[]);
