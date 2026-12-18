@@ -44,7 +44,7 @@ export default defineConfig({
 			// For `npm run dev`, CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
 			// in .env points straight at the step-09-dev branch instead.
 			HYPERDRIVE: bindings.hyperdrive({
-				id: "REPLACE-WITH-STEP-09-HYPERDRIVE-ID",
+				id: "0303ad5ecbb2453b990bebfe486b0c97",
 			}),
 			// The enterprise tier (TENANCY.md): one company's own database, in the
 			// stockroom-enterprise Neon project (branch step-09). The router refuses
@@ -53,7 +53,7 @@ export default defineConfig({
 			// after creating them: in step 07 a create command wrote the enterprise
 			// id over HYPERDRIVE.
 			HYPERDRIVE_DEDICATED_1: bindings.hyperdrive({
-				id: "REPLACE-WITH-STEP-09-DEDICATED-HYPERDRIVE-ID",
+				id: "2ab4035c62a24617a385032674a89fd2",
 			}),
 			// Each company's settings, cached for five minutes under
 			// org:<orgId>:settings. A cache only: the settings live in Neon.

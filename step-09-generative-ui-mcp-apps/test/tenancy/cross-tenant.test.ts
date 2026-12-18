@@ -207,10 +207,28 @@ describe("guessed IDs and handles", () => {
     expect(rows.rowCount).toBe(0);
   });
 
-  it("has no resource or prompt that could be read by URI, and refuses a guessed one", async () => {
-    // Step 05 removed the notes and their note:// resources. If resources or
-    // prompts come back, they must be added to this suite.
-    for (const method of ["resources/list", "resources/templates/list", "prompts/list"]) {
+  it("lists only the shared widget resources, the same for A and B, and no company data in them", async () => {
+    // Step 09's ui:// widgets are the only resources. They are the same files
+    // for every company, so A and B must see exactly the same list and the
+    // same HTML, and none of it may hold B's data.
+    const [listA, listB] = await Promise.all([call(a.token, "resources/list", {}), call(b.token, "resources/list", {})]);
+    const uris = (listA.body.result?.resources ?? []).map((r) => r.uri).sort();
+    expect(uris).toEqual(["ui://stockroom/order-form.v1.html", "ui://stockroom/orders-table.v1.html", "ui://stockroom/sales-chart.v1.html"]);
+    expect(listB.body.result?.resources).toEqual(listA.body.result?.resources);
+    expectNoSecret(listA.raw, "resources/list");
+    for (const uri of uris) {
+      const [readA, readB] = await Promise.all([call(a.token, "resources/read", { uri }), call(b.token, "resources/read", { uri })]);
+      expect(readA.body.result?.contents?.[0]?.text, uri).toBeTruthy();
+      expect(readB.body.result?.contents).toEqual(readA.body.result?.contents);
+      expectNoSecret(readA.raw, `resources/read ${uri}`);
+      for (const org of [orgA, orgB]) expect(readA.raw, `${uri} holds a company ID`).not.toContain(org);
+    }
+  });
+
+  it("has no other resource or prompt that could be read by URI, and refuses a guessed one", async () => {
+    // Step 05 removed the notes and their note:// resources. If more resources
+    // or prompts come back, they must be added to this suite.
+    for (const method of ["resources/templates/list", "prompts/list"]) {
       const { body } = await call(a.token, method, {});
       const items = body.result ? Object.values(body.result).find(Array.isArray) ?? [] : [];
       expect(items, method).toEqual([]);
@@ -218,7 +236,11 @@ describe("guessed IDs and handles", () => {
     for (const uri of [`note://${orgB}/1`, `note://1`, `stockroom://${orgB}/orders/${bOrder.order_id}`]) {
       const { raw, body } = await call(a.token, "resources/read", { uri });
       expect(body.result?.contents ?? [], uri).toEqual([]);
-      expectNoSecret(raw, `resources/read ${uri}`);
+      // Now that resources exist (step 09), the SDK answers an unknown URI with
+      // "Resource not found: <uri>", echoing the URI A typed. That echo is A's
+      // own input, not B's data, so it doesn't count as a leak; anything else does.
+      expect(body.error?.code, uri).toBe(-32602);
+      expectNoSecret(raw, `resources/read ${uri}`, { uri });
     }
     const prompt = await call(a.token, "prompts/get", { name: "summarize_notes", arguments: {} });
     expect(prompt.body.result).toBeUndefined();

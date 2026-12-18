@@ -17,6 +17,7 @@ import { registerListOrders } from "./tools/list-orders";
 import { registerMemberTools } from "./tools/members";
 import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
 import { embed } from "./search/embed";
+import { registerWidgets } from "./widgets/resources";
 
 // The factory createMcpHandler calls on every request. It must build a NEW
 // server each time: an McpServer can be connected to only one transport at a
@@ -61,5 +62,8 @@ export function createServer({ ctx, connectionString }: ResolvedTenant): McpServ
   // starts database work, which must not be left pending on requests that
   // never use it.
   registerMemberTools(server, () => createAuth(env), env.AUTH_DB, env.BETTER_AUTH_URL, ctx);
+  // MCP Apps widgets (step 09): the ui:// resources the sales tools will show.
+  // The same files for every company; data arrives only in tool results.
+  registerWidgets(server);
   return server;
 }
