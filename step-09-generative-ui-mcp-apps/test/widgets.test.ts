@@ -99,6 +99,28 @@ describe("widget resources", () => {
     expect(body.result?.structuredContent).toMatchObject({ order_no: expect.stringMatching(/^SO-/), lines: [{ product: form.products[0]!.name, quantity: 2 }] });
   });
 
+  it("describes each widget tool so the model can tell the table, chart and form apart", async () => {
+    const { body } = await mcpRequest("tools/list", {});
+    const tools = (body.result?.tools ?? []) as { name: string; description?: string }[];
+    const describe = (name: string) => tools.find((t) => t.name === name)?.description ?? "";
+    // Each names what the user will see, and points to the other two for the
+    // requests it isn't for, so a request for a chart doesn't open a table.
+    expect(describe("list_orders")).toMatch(/ORDERS TABLE/);
+    expect(describe("list_orders")).toMatch(/get_sales_summary/);
+    expect(describe("list_orders")).toMatch(/start_order/);
+    expect(describe("get_sales_summary")).toMatch(/SALES CHART/);
+    expect(describe("get_sales_summary")).toMatch(/list_orders/);
+    expect(describe("start_order")).toMatch(/ORDER FORM/);
+    expect(describe("start_order")).toMatch(/list_orders/);
+    // The text-only tools send chart and table requests to the widget tools.
+    expect(describe("create_order")).toMatch(/start_order/);
+    expect(describe("answer_business_question")).toMatch(/get_sales_summary/);
+    // Every description is read on every request, so keep them short.
+    for (const name of ["list_orders", "get_sales_summary", "start_order", "create_order"]) {
+      expect(describe(name).length, name).toBeLessThan(1_000);
+    }
+  });
+
   it("answers a widget URI that doesn't exist with an error, not someone else's widget", async () => {
     const { body } = await mcpRequest("resources/read", { uri: "ui://stockroom/orders-table.v0.html" });
     expect(body.result?.contents ?? []).toEqual([]);

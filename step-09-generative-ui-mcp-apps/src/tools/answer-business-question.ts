@@ -23,9 +23,11 @@ export function registerAnswerBusinessQuestion(server: McpServer, db: Db, ctx: T
     {
       title: "Answer a business question",
       description:
-        "Answer a question about the user's own company's sales from its database: pick the named question that fits, " +
-        "optionally with a date range and a row limit. Use it for questions like 'who bought the most last month?', " +
-        "'how did revenue change month by month?' or 'which products sell best?'. " +
+        "Answer a question about the user's own company's sales from its database, as text: pick the named question " +
+        "that fits, optionally with a date range and a row limit. Use it for the questions the chart and table don't " +
+        "cover: revenue by category or city, repeat customers, the largest orders, products sold at more than one price, " +
+        "customers with no orders. For revenue by month, top products or best customers, use get_sales_summary (a chart); " +
+        "for individual orders, use list_orders (a table). " +
         `The questions: ${questionList}. ` +
         "If none fits, say so instead of guessing; this tool can't run other queries. Amounts are in PKR.",
       inputSchema: z.object({

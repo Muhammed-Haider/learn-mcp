@@ -69,13 +69,19 @@ export function registerListOrders(server: McpServer, db: Db, ctx: TenantContext
     {
       title: "List orders",
       description:
-        "List the user's own company's orders, newest first, one page at a time, with each order's date, customer, " +
-        "number of products and total in PKR. Optionally filter by a date range, a customer (exact email or part of the " +
-        "name) and a product (part of its name). Also returns how many orders match in all and their total value. " +
-        "If next_cursor is not null, more orders match: call again with the same filters and that cursor. " +
-        "Where the chat supports it, the result is shown to the user as an interactive orders table they can page " +
-        "through themselves, so don't repeat every row in your reply: summarise. " +
-        "For totals by month, product or customer, use get_sales_summary instead.",
+        // Written for the model: it reads this to choose between the table,
+        // the chart (get_sales_summary) and the form (start_order), so each
+        // description says when to use it and which tool to use instead.
+        "Show the user's own company's individual orders as an ORDERS TABLE the user can page through. " +
+        "Use it when the user wants to see, browse, find or check particular orders: 'show my recent orders', " +
+        "'orders from Karachi Mart in November', 'did anyone order power banks last week?'. " +
+        "Newest first, one page at a time, with each order's number, date, customer, city, number of products and " +
+        "total in PKR, plus how many orders match and their total value. Optionally filter by a date range, a customer " +
+        "(exact email or part of the name) and a product (part of its name). If next_cursor is not null, more orders " +
+        "match: the user can page in the table, or call again with the same filters and that cursor. " +
+        "The table shows every row, so reply with a short summary, not the rows. " +
+        "Not for totals, trends or rankings (use get_sales_summary, which shows a chart), and not for recording an " +
+        "order (use start_order).",
       inputSchema: z.object({
         from: isoDate("from").optional().describe("First order date to include, as YYYY-MM-DD."),
         to: isoDate("to").optional().describe("Last order date to include, as YYYY-MM-DD."),

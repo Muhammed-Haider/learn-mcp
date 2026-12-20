@@ -53,8 +53,9 @@ export function registerCreateOrder(server: McpServer, db: Db, ctx: TenantContex
       description:
         "Record a new sales order for the user's own company: one existing customer and one to 20 different products " +
         "with quantities. Each line is priced at the product's current list price, and the order gets the next order " +
-        "number (SO-....). The order date is today unless the user gives an earlier one. Only use this when the user " +
-        "clearly asked to record an order; confirm the customer, products and quantities with them first.",
+        "number (SO-....). The order date is today unless the user gives an earlier one. To take a new order, open " +
+        "start_order's form instead, so the user checks and submits it. Call this directly only when the chat can't " +
+        "show forms, or the user has given the exact customer, every product and quantity and confirmed them.",
       inputSchema: z.object({
         customer: z
           .string()

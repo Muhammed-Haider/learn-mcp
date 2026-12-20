@@ -28,10 +28,13 @@ export function registerStartOrder(server: McpServer, db: Db, ctx: TenantContext
     {
       title: "Open the order form",
       description:
-        "Open an order form for the user's own company, where the user picks a customer and products and records the " +
-        "order themselves. Use this when the user wants to place or enter an order but hasn't confirmed every detail, " +
-        "or asks for a form. Pass any customer or products they already mentioned, to fill the form in. Records nothing " +
-        "by itself. Returns the company's products with list prices (PKR) and its most recent customers.",
+        "Open an ORDER FORM for the user's own company, where the user picks the customer, products and quantities " +
+        "and records the order themselves with its Create order button. Use it whenever the user wants to place, " +
+        "enter, record or start a new order: 'I want to place an order', 'new order for Karachi Mart', " +
+        "'order 10 USB-C cables for Lahore Traders'. Pass any customer, products and quantities they mentioned, to " +
+        "fill the form in. Records nothing by itself: don't say an order was created until the form reports it. " +
+        "Returns the company's products with list prices (PKR) and its most recent customers. " +
+        "Not for looking at existing orders (use list_orders).",
       inputSchema: z.object({
         customer: z
           .string()

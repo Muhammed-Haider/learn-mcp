@@ -127,10 +127,13 @@ export function OrderForm() {
       }
       setCreated(order);
       // Tell the model quietly, without posting a chat message, so if the user
-      // asks "what did I just order?" it knows.
-      await app.updateModelContext({
-        content: [{ type: "text", text: `The user created order ${order.order_no} for ${order.customer} in the order form, total ${order.total} PKR.` }],
-      });
+      // asks "what did I just order?" it knows. Not every host supports this;
+      // if one refuses, the order still exists, so don't report a failure.
+      app
+        .updateModelContext({
+          content: [{ type: "text", text: `The user created order ${order.order_no} for ${order.customer} in the order form, total ${order.total} PKR.` }],
+        })
+        .catch(() => {});
     } catch {
       setProblem("The chat couldn't reach Stockroom, so no order was created. Try again in a moment.");
     } finally {

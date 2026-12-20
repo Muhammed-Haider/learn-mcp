@@ -29,11 +29,13 @@ export function registerGetSalesSummary(server: McpServer, db: Db, ctx: TenantCo
     {
       title: "Get a sales summary",
       description:
-        "Summarize the user's own company's sales: overall revenue, orders, customers, units and average order value, " +
-        "plus totals grouped by month (oldest first), by product or by customer (largest first). " +
-        "Optionally limit it to a date range. Amounts are in PKR. Where the chat supports it, the user sees the result " +
-        "as a chart (by month: a trend line; by product or customer: bars), so summarise it rather than list every group. " +
-        "To see individual orders, use list_orders.",
+        "Show how the user's own company's sales are doing as a SALES CHART: overall revenue, orders, customers, " +
+        "units and average order value, plus totals grouped by month (a trend line, oldest first), by product or by " +
+        "customer (bars, largest first). Use it when the user asks for a chart or graph, how sales are going, a trend " +
+        "over time, totals for a period, or which products or customers bring in the most: 'chart revenue by month', " +
+        "'how were sales this quarter?', 'who are my top 5 customers?'. Optionally limit it to a date range. " +
+        "Amounts are in PKR. The chart shows every group, so reply with the main takeaway, not the numbers. " +
+        "Not for looking at individual orders (use list_orders, which shows a table).",
       inputSchema: z.object({
         group_by: z.enum(["month", "product", "customer"]).describe("How to group the totals."),
         from: isoDate("from").optional().describe("First order date to include, as YYYY-MM-DD."),

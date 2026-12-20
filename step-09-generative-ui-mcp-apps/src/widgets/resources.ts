@@ -26,11 +26,11 @@ export const WIDGET_URIS = {
 
 const WIDGETS = [
   { name: "orders_table_widget", title: "Orders table", uri: WIDGET_URIS.ordersTable, html: ordersTableHtml,
-    description: "Stockroom widget: a page of the company's orders as a table." },
+    description: "Stockroom orders table, shown with list_orders: one page of individual orders, with Next and Previous." },
   { name: "sales_chart_widget", title: "Sales chart", uri: WIDGET_URIS.salesChart, html: salesChartHtml,
-    description: "Stockroom widget: the company's sales summary as a chart." },
+    description: "Stockroom sales chart, shown with get_sales_summary: totals, plus a trend line by month or bars by product or customer." },
   { name: "order_form_widget", title: "Order form", uri: WIDGET_URIS.orderForm, html: orderFormHtml,
-    description: "Stockroom widget: a form for recording a new order." },
+    description: "Stockroom order form, shown with start_order: the user picks a customer and products and creates the order." },
 ];
 
 export function registerWidgets(server: McpServer): void {
