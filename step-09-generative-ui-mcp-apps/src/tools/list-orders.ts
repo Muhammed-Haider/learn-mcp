@@ -1,3 +1,4 @@
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { type TenantContext, tenantObjectName } from "../tenant/context";
@@ -6,6 +7,7 @@ import { LIST_ORDERS_PAGE, LIST_ORDERS_TOTALS, likeSafe } from "../sales/orders"
 import { isoDate, isRealDate } from "./dates";
 import { databaseError, toolError } from "./errors";
 import { toTable } from "./table";
+import { WIDGET_URIS } from "../widgets/resources";
 
 // Pages through the caller's orders, newest first, with optional filters.
 // A page holds at most 50 orders, so a company with thousands of orders never
@@ -58,7 +60,11 @@ const orderSchema = z.object({
 type Order = z.infer<typeof orderSchema>;
 
 export function registerListOrders(server: McpServer, db: Db, ctx: TenantContext): void {
-  server.registerTool(
+  // registerAppTool is registerTool plus the MCP Apps link: _meta.ui.resourceUri
+  // names the widget a host shows with the result (the OrdersTable). A host
+  // without MCP Apps ignores it and shows the text below, so nothing is lost.
+  registerAppTool(
+    server,
     "list_orders",
     {
       title: "List orders",
@@ -67,6 +73,8 @@ export function registerListOrders(server: McpServer, db: Db, ctx: TenantContext
         "number of products and total in PKR. Optionally filter by a date range, a customer (exact email or part of the " +
         "name) and a product (part of its name). Also returns how many orders match in all and their total value. " +
         "If next_cursor is not null, more orders match: call again with the same filters and that cursor. " +
+        "Where the chat supports it, the result is shown to the user as an interactive orders table they can page " +
+        "through themselves, so don't repeat every row in your reply: summarise. " +
         "For totals by month, product or customer, use get_sales_summary instead.",
       inputSchema: z.object({
         from: isoDate("from").optional().describe("First order date to include, as YYYY-MM-DD."),
@@ -105,6 +113,10 @@ export function registerListOrders(server: McpServer, db: Db, ctx: TenantContext
         next_cursor: z.string().nullable(),
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      // The widget's own Next and Previous buttons call this same tool again
+      // (through the host, as the same signed-in user), so it stays visible to
+      // both the model and the widget.
+      _meta: { ui: { resourceUri: WIDGET_URIS.ordersTable } },
     },
     async ({ from, to, customer, product, limit, cursor }) => {
       if (from && to && from > to) {

@@ -115,6 +115,9 @@ describe("every tool, called as company A, shows nothing of company B", () => {
     list_orders: [{}, { customer: "Zeta" }, { customer: SECRET_EMAIL }, { customer: "Secret Traders", from: "2020-01-01" }],
     get_sales_summary: [{ group_by: "customer", limit: 100 }, { group_by: "product", limit: 100 }, { group_by: "month", limit: 100 }],
     create_order: [{ customer: SECRET_CUSTOMER, items: [{ product: "USB-C Cable 1m", quantity: 1 }] }, { customer: SECRET_EMAIL, items: [{ product: "USB-C Cable 1m", quantity: 1 }] }],
+    // Step 09: the order form's lists. Naming B's customer or product only
+    // fills A's form in; the lists themselves must be A's alone.
+    start_order: [{}, { customer: SECRET_CUSTOMER }, { customer: SECRET_EMAIL }, { items: [{ product: SECRET_PRODUCT, quantity: 1 }] }],
     list_company_members: [{ limit: 100 }],
     get_company_settings: [{}],
     update_company_settings: [{ currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 100000 }],

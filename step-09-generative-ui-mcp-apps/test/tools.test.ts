@@ -21,6 +21,7 @@ describe("tools/list", () => {
       "list_orders",
       "remove_member",
       "search_sales_policy",
+      "start_order",
       "update_company_settings",
     ]);
     // Only these may change anything; every other tool is read-only.

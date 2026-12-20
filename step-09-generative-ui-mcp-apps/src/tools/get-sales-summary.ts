@@ -1,3 +1,4 @@
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { TenantContext } from "../tenant/context";
@@ -6,6 +7,7 @@ import { QUESTIONS } from "../sales/questions";
 import { isoDate } from "./dates";
 import { databaseError, toolError } from "./errors";
 import { toTable } from "./table";
+import { WIDGET_URIS } from "../widgets/resources";
 
 // Totals for the caller's company, grouped by month, product or customer,
 // plus the overall figures. It reuses the reviewed queries behind
@@ -19,14 +21,19 @@ const QUERY_FOR = {
 const cell = z.union([z.string(), z.number(), z.null()]);
 
 export function registerGetSalesSummary(server: McpServer, db: Db, ctx: TenantContext): void {
-  server.registerTool(
+  // Linked to the SalesChart widget (step 09): a host with MCP Apps draws the
+  // groups as a chart; any other host shows the text summary below.
+  registerAppTool(
+    server,
     "get_sales_summary",
     {
       title: "Get a sales summary",
       description:
         "Summarize the user's own company's sales: overall revenue, orders, customers, units and average order value, " +
         "plus totals grouped by month (oldest first), by product or by customer (largest first). " +
-        "Optionally limit it to a date range. Amounts are in PKR. To see individual orders, use list_orders.",
+        "Optionally limit it to a date range. Amounts are in PKR. Where the chat supports it, the user sees the result " +
+        "as a chart (by month: a trend line; by product or customer: bars), so summarise it rather than list every group. " +
+        "To see individual orders, use list_orders.",
       inputSchema: z.object({
         group_by: z.enum(["month", "product", "customer"]).describe("How to group the totals."),
         from: isoDate("from").optional().describe("First order date to include, as YYYY-MM-DD."),
@@ -54,6 +61,7 @@ export function registerGetSalesSummary(server: McpServer, db: Db, ctx: TenantCo
         truncated: z.boolean(),
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGET_URIS.salesChart } },
     },
     async ({ group_by, from, to, limit }) => {
       if (from && to && from > to) {

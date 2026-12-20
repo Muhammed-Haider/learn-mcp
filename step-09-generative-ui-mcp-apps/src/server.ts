@@ -16,6 +16,7 @@ import { registerListMyCompanies } from "./tools/list-my-companies";
 import { registerListOrders } from "./tools/list-orders";
 import { registerMemberTools } from "./tools/members";
 import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
+import { registerStartOrder } from "./tools/start-order";
 import { embed } from "./search/embed";
 import { registerWidgets } from "./widgets/resources";
 
@@ -46,6 +47,8 @@ export function createServer({ ctx, connectionString }: ResolvedTenant): McpServ
   registerListOrders(server, db, ctx);
   registerGetSalesSummary(server, db, ctx);
   registerCreateOrder(server, db, ctx);
+  // Opens the order form widget (step 09); the form itself calls create_order.
+  registerStartOrder(server, db, ctx);
   // Search by meaning (step 08): the question is embedded in the Worker
   // (Workers AI, or the test embedder in tests), then searched inside the
   // same company transaction as every other tool.

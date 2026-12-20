@@ -98,3 +98,26 @@ export const INSERT_ORDER_ITEMS = `
     FROM unnest($3::bigint[], $4::int[]) AS i(product_id, quantity)
     JOIN products p ON p.org_id = $1 AND p.product_id = i.product_id
   RETURNING product_id::text AS product_id, quantity, unit_price::float8 AS unit_price`;
+
+// --- start_order (step 09) --------------------------------------------------
+
+// The catalogue for the order form: product names and today's list prices,
+// alphabetical. $2 is the most to return + 1, so one extra row says the list
+// was cut short.
+export const START_ORDER_PRODUCTS = `
+  SELECT name, list_price::float8 AS list_price
+    FROM products
+   WHERE org_id = $1
+   ORDER BY name
+   LIMIT $2`;
+
+// Customers for the order form, the ones who ordered most recently first.
+// The email is what create_order matches on when two customers share a name.
+export const START_ORDER_CUSTOMERS = `
+  SELECT cu.name, cu.email, cu.city
+    FROM customers cu
+    LEFT JOIN orders o ON o.org_id = cu.org_id AND o.customer_id = cu.customer_id
+   WHERE cu.org_id = $1
+   GROUP BY cu.customer_id, cu.name, cu.email, cu.city
+   ORDER BY max(o.order_date) DESC NULLS LAST, cu.name
+   LIMIT $2`;

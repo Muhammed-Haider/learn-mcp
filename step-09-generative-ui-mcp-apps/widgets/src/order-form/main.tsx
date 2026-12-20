@@ -1,12 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { Placeholder } from "../shared/Placeholder";
+import { OrderForm } from "./OrderForm";
 import "../shared/theme.css";
+import "./order-form.css";
 
-// Order form: a form that records an order through create_order.
-// A placeholder until this widget's own UI is built later in this step.
+// Order form: opened by start_order; records the order through create_order.
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <Placeholder name="StockroomOrderForm" title="Order form" />
+    <OrderForm />
   </StrictMode>,
 );

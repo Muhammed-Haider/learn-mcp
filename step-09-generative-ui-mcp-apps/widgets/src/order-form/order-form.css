@@ -1,0 +1,36 @@
+/* The order form. Colours come from theme.css, so it follows the chat's theme. */
+
+.order-form {
+  display: grid;
+  gap: 12px;
+  max-width: 620px;
+}
+
+.order-field {
+  display: grid;
+  gap: 4px;
+}
+
+.order-lines {
+  border: 1px solid var(--sr-border);
+  border-radius: 8px;
+  padding: 8px 10px 10px;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.order-line {
+  display: grid;
+  grid-template-columns: 1fr 90px auto;
+  gap: 6px;
+  width: 100%;
+}
+
+.order-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}

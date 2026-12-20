@@ -48,3 +48,41 @@ body {
 .sr-error {
   color: var(--sr-danger);
 }
+
+/* Hidden on screen but read by screen readers (for example the chart's data
+ * table). display:none would hide it from them too. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Form controls and buttons shared by the widgets. */
+.sr-button,
+.sr-input {
+  font: inherit;
+  color: var(--sr-text);
+  background: var(--sr-bg);
+  border: 1px solid var(--sr-border);
+  border-radius: 6px;
+  padding: 5px 10px;
+}
+
+.sr-button {
+  background: var(--sr-bg-muted);
+  cursor: pointer;
+}
+
+.sr-button-primary {
+  background: var(--sr-ring);
+  border-color: var(--sr-ring);
+  color: #fff;
+}
+
+.sr-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
