@@ -1,7 +1,7 @@
 # Step 09 notes: Generative UI with MCP Apps
 
 Live server: https://learn-mcp-step-09.iamhaider072.workers.dev/mcp
-Route: [Semester edition / On my own / FDE Hackathon: keep one]
+Route: On my own
 Hours: in class ___ · at home ___ · total ___
 
 ## What I built and how to run it
@@ -81,7 +81,7 @@ The widgets show only the signed-in company's data, because every tool they call
 
 ## Practice
 
-Practice: [your answers, from the practice-questions skill]
+Practice: 1 A, 2 B, 3 D, 4 D, 5 A, 6 B, 7 D, 8 A, 9 B, 10 C, 11 B, 12 A, 13 D, 14 C, 15 A
 
 ## Reflection
 
