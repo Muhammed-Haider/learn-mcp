@@ -29,7 +29,7 @@ export function registerAnswerBusinessQuestion(server: McpServer, db: Db, ctx: T
         "customers with no orders. For revenue by month, top products or best customers, use get_sales_summary (a chart); " +
         "for individual orders, use list_orders (a table). " +
         `The questions: ${questionList}. ` +
-        "If none fits, say so instead of guessing; this tool can't run other queries. Amounts are in PKR.",
+        "If none fits, say so instead of guessing; this tool can't run other queries. Amounts are in the company's own currency (get_company_settings gives it).",
       inputSchema: z.object({
         question: z.enum(QUESTION_NAMES).describe("Which question to answer."),
         from: date("from").describe("First day to include, as YYYY-MM-DD. Leave out for no lower bound."),

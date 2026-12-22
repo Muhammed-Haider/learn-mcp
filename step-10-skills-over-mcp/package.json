@@ -15,6 +15,7 @@
     "pretest": "npm run build:widgets",
     "test": "vitest run",
     "inspector": "npx @modelcontextprotocol/inspector@2.17.0",
+    "check:skills": "node scripts/check-skills.ts",
     "db:migrate": "node --env-file=.env scripts/migrate.ts",
     "db:migrate:all": "node --env-file=.env scripts/migrate-all.ts",
     "db:query": "node --env-file=.env scripts/query.ts",

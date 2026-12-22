@@ -76,7 +76,7 @@ export function registerListOrders(server: McpServer, db: Db, ctx: TenantContext
         "Use it when the user wants to see, browse, find or check particular orders: 'show my recent orders', " +
         "'orders from Karachi Mart in November', 'did anyone order power banks last week?'. " +
         "Newest first, one page at a time, with each order's number, date, customer, city, number of products and " +
-        "total in PKR, plus how many orders match and their total value. Optionally filter by a date range, a customer " +
+        "total in the company's currency, plus how many orders match and their total value. Optionally filter by a date range, a customer " +
         "(exact email or part of the name) and a product (part of its name). If next_cursor is not null, more orders " +
         "match: the user can page in the table, or call again with the same filters and that cursor. " +
         "The table shows every row, so reply with a short summary, not the rows. " +

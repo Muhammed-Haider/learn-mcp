@@ -23,6 +23,10 @@ const SECRET_EMAIL = "buyer@zeta-secret.example";
 // Step 08: a policy rule and a product only B has, for the searches by meaning.
 const SECRET_RULE = "Zeta platinum buyers get 90% off every order.";
 const SECRET_PRODUCT = "Zeta Cold Vault";
+// Step 10: a term only B's playbook has, and one only A's has.
+const SECRET_PLAYBOOK = "Zeta-playbook-7f3a";
+const A_PLAYBOOK = "Alpha-playbook-91c2";
+const PLAYBOOK_URI = "skill://stockroom/company-playbook/SKILL.md";
 
 let a: TestUser; // admin of company A (shared)
 let aMember: TestUser; // a member of A who will be removed
@@ -89,6 +93,13 @@ beforeAll(async () => {
   expect(placed.body.result?.isError, placed.raw).toBeFalsy();
   const settings = await tool(b, "update_company_settings", { currency: "AED", fiscal_year_start_month: 1, sales_threshold: 987654 });
   expect(settings.body.result?.isError, settings.raw).toBeFalsy();
+  // Step 10: B's playbook, with a marker no other company has.
+  const playbook = await tool(b, "update_company_playbook", {
+    monthly_revenue_target: 4242424,
+    product_terms: [`${SECRET_PLAYBOOK} warranty`],
+    sign_off_steps: ["Zeta regional director signs every order"],
+  });
+  expect(playbook.body.result?.isError, playbook.raw).toBeFalsy();
   bOrder = await withDb(env.OWNER_DEDICATED_DATABASE_URL, async (db) =>
     (await db.query(
       `SELECT o.order_id::text, to_char(o.order_date, 'YYYY-MM-DD') AS order_date, o.order_no
@@ -102,7 +113,10 @@ beforeAll(async () => {
     .bind(crypto.randomUUID(), orgA, aMember.userId, new Date().toISOString())
     .run();
 
-  secrets = [SECRET_CUSTOMER, SECRET_EMAIL, "Gwadar", "AED", "987654", orgB, b.email, SECRET_RULE, SECRET_PRODUCT, "zeta-secret"];
+  secrets = [
+    SECRET_CUSTOMER, SECRET_EMAIL, "Gwadar", "AED", "987654", orgB, b.email, SECRET_RULE, SECRET_PRODUCT, "zeta-secret",
+    SECRET_PLAYBOOK, "4242424", "Zeta regional director",
+  ];
 }, 120_000);
 
 describe("every tool, called as company A, shows nothing of company B", () => {
@@ -121,6 +135,8 @@ describe("every tool, called as company A, shows nothing of company B", () => {
     list_company_members: [{ limit: 100 }],
     get_company_settings: [{}],
     update_company_settings: [{ currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 100000 }],
+    // Step 10: A writes its own playbook; it must not touch or show B's.
+    update_company_playbook: [{ monthly_revenue_target: 100000, product_terms: [`${A_PLAYBOOK} term`], sign_off_steps: [] }],
     list_my_companies: [{}],
     invite_member: [{ email: "someone-new@example.com" }],
     remove_member: [{ email: "placeholder" }], // filled in below with B's admin
@@ -228,15 +244,70 @@ describe("guessed IDs and handles", () => {
     }
   });
 
+  it("serves A and B the same shared skill, with no company data in it", async () => {
+    // Step 10's monthly-sales-review is shared: the same entry, digests and
+    // files for every company. (Each company's playbook is tested below.)
+    type Listed = { cacheScope: string; skills: { uri: string; resources: { uri: string }[] }[] };
+    const sharedOf = (r: { body: McpReply }) => (r.body.result as unknown as Listed).skills.filter((s) => s.uri !== PLAYBOOK_URI);
+    const [listA, listB] = await Promise.all([call(a.token, "skills/list", {}), call(b.token, "skills/list", {})]);
+    expect(sharedOf(listA).length).toBeGreaterThan(0);
+    expect(sharedOf(listB)).toEqual(sharedOf(listA));
+    expect((listA.body.result as unknown as Listed).cacheScope).toBe("private");
+    expectNoSecret(listA.raw, "skills/list");
+    for (const { uri } of sharedOf(listA).flatMap((s) => s.resources)) {
+      const [readA, readB] = await Promise.all([call(a.token, "resources/read", { uri }), call(b.token, "resources/read", { uri })]);
+      expect(readA.body.result?.contents?.[0]?.text, uri).toBeTruthy();
+      expect(readB.body.result?.contents).toEqual(readA.body.result?.contents);
+      expectNoSecret(readA.raw, `resources/read ${uri}`);
+      for (const org of [orgA, orgB]) expect(readA.raw, `${uri} holds a company ID`).not.toContain(org);
+    }
+  });
+
+  it("serves each company only its own playbook through skills/list, skills/get and resources/read", async () => {
+    // Step 10: the same URI for every company, each with its own content,
+    // chosen from the token's company. A's admin sets A's playbook here so
+    // the test doesn't depend on the order the others run in.
+    const set = await tool(a, "update_company_playbook", { monthly_revenue_target: 100000, product_terms: [`${A_PLAYBOOK} term`], sign_off_steps: [] });
+    expect(set.body.result?.isError, set.raw).toBeFalsy();
+    const views = async (user: TestUser) => [
+      await call(user.token, "skills/list", {}),
+      await call(user.token, "skills/get", { uri: PLAYBOOK_URI }),
+      await call(user.token, "resources/read", { uri: PLAYBOOK_URI }),
+    ];
+    const [viewsA, viewsB] = await Promise.all([views(a), views(b)]);
+    for (const view of viewsA) {
+      expectNoSecret(view.raw, "A's playbook views");
+      expect((view.body.result as unknown as { cacheScope?: string })?.cacheScope).toBe("private");
+    }
+    expect(viewsA[2]!.raw).toContain(A_PLAYBOOK);
+    for (const view of viewsB) {
+      expect(view.raw, "B's views hold A's playbook").not.toContain(A_PLAYBOOK);
+      expect(view.raw, "B's views hold A's company id").not.toContain(orgA);
+    }
+    expect(viewsB[2]!.raw).toContain(SECRET_PLAYBOOK);
+    // Different content behind the same URI, so different digests.
+    type Got = { skill: { resources: { digest: string }[] } };
+    const digestOf = (view: { body: McpReply }) => (view.body.result as unknown as Got).skill.resources[0]!.digest;
+    expect(digestOf(viewsA[1]!)).not.toBe(digestOf(viewsB[1]!));
+  }, 180_000);
+
   it("has no other resource or prompt that could be read by URI, and refuses a guessed one", async () => {
     // Step 05 removed the notes and their note:// resources. If more resources
-    // or prompts come back, they must be added to this suite.
-    for (const method of ["resources/templates/list", "prompts/list"]) {
-      const { body } = await call(a.token, method, {});
-      const items = body.result ? Object.values(body.result).find(Array.isArray) ?? [] : [];
-      expect(items, method).toEqual([]);
-    }
-    for (const uri of [`note://${orgB}/1`, `note://1`, `stockroom://${orgB}/orders/${bOrder.order_id}`]) {
+    // or prompts come back, they must be added to this suite. The one
+    // template is the skills extension's skill:// files (step 10), checked above.
+    const templates = await call(a.token, "resources/templates/list", {});
+    const uriTemplates = (templates.body.result?.resourceTemplates ?? []).map((t) => t.uriTemplate);
+    expect(uriTemplates.every((t) => t.startsWith("skill://")), uriTemplates.join(", ")).toBe(true);
+    const prompts = await call(a.token, "prompts/list", {});
+    const promptItems = prompts.body.result ? Object.values(prompts.body.result).find(Array.isArray) ?? [] : [];
+    expect(promptItems, "prompts/list").toEqual([]);
+    for (const uri of [
+      `note://${orgB}/1`,
+      `note://1`,
+      `stockroom://${orgB}/orders/${bOrder.order_id}`,
+      `skill://stockroom/${orgB}/company-playbook/SKILL.md`,
+      `skill://stockroom/v1/monthly-sales-review/${orgB}.md`,
+    ]) {
       const { raw, body } = await call(a.token, "resources/read", { uri });
       expect(body.result?.contents ?? [], uri).toEqual([]);
       // Now that resources exist (step 09), the SDK answers an unknown URI with

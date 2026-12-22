@@ -50,8 +50,8 @@ export function registerCompanySettings(server: McpServer, db: Db, cache: KVName
       title: "Get company settings",
       description:
         "Get the user's own company's settings: its currency, the month its fiscal year starts, and its sales threshold " +
-        "(the order value at or above which an order needs attention). Use it before talking about money, fiscal years " +
-        "or large orders for this company. Takes no input. Any member may use it.",
+        "(the order value at or above which an order needs attention). Every amount the other tools return is in this " +
+        "currency, so read it before quoting money. Takes no input. Any member may use it.",
       inputSchema: z.object({}),
       outputSchema: z.object({ settings: settingsSchema.nullable(), from_cache: z.boolean() }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

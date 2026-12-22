@@ -33,7 +33,7 @@ export function registerStartOrder(server: McpServer, db: Db, ctx: TenantContext
         "enter, record or start a new order: 'I want to place an order', 'new order for Karachi Mart', " +
         "'order 10 USB-C cables for Lahore Traders'. Pass any customer, products and quantities they mentioned, to " +
         "fill the form in. Records nothing by itself: don't say an order was created until the form reports it. " +
-        "Returns the company's products with list prices (PKR) and its most recent customers. " +
+        "Returns the company's products with list prices (in the company's own currency) and its most recent customers. " +
         "Not for looking at existing orders (use list_orders).",
       inputSchema: z.object({
         customer: z

@@ -21,10 +21,20 @@ export function logToolFailure(ctx: TenantContext, tool: string, error: unknown)
   console.error(JSON.stringify({ event: "tool_failed", org_id: ctx.orgId, request_id: ctx.requestId, tool, error: logSafe(error) }));
 }
 
+// Which MCP method a request called, from the spec's Mcp-Method and Mcp-Name
+// headers: the method and the tool name or resource URI, never the arguments.
+// It lets the logs show whether a client loaded a skill (skills/list,
+// skills/get, resources/read on skill://) or only called tools.
+export type McpCall = { method?: string; name?: string };
+
 // Which database a request was routed to: the binding's name, never the
 // connection string, which holds a password.
-export function logTenantRouted(ctx: TenantContext, binding: string): void {
+export function logTenantRouted(ctx: TenantContext, binding: string, call: McpCall = {}): void {
   console.log(
-    JSON.stringify({ event: "tenant_routed", org_id: ctx.orgId, request_id: ctx.requestId, user_id: ctx.userId, role: ctx.role, tier: ctx.tier, db_binding: binding }),
+    JSON.stringify({
+      event: "tenant_routed", org_id: ctx.orgId, request_id: ctx.requestId, user_id: ctx.userId, role: ctx.role, tier: ctx.tier, db_binding: binding,
+      ...(call.method && { mcp_method: call.method.slice(0, 64) }),
+      ...(call.name && { mcp_name: call.name.slice(0, 200) }),
+    }),
   );
 }

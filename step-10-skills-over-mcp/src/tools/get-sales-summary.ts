@@ -34,7 +34,7 @@ export function registerGetSalesSummary(server: McpServer, db: Db, ctx: TenantCo
         "customer (bars, largest first). Use it when the user asks for a chart or graph, how sales are going, a trend " +
         "over time, totals for a period, or which products or customers bring in the most: 'chart revenue by month', " +
         "'how were sales this quarter?', 'who are my top 5 customers?'. Optionally limit it to a date range. " +
-        "Amounts are in PKR. The chart shows every group, so reply with the main takeaway, not the numbers. " +
+        "Amounts are in the company's own currency (get_company_settings gives it). The chart shows every group, so reply with the main takeaway, not the numbers. " +
         "Not for looking at individual orders (use list_orders, which shows a table).",
       inputSchema: z.object({
         group_by: z.enum(["month", "product", "customer"]).describe("How to group the totals."),

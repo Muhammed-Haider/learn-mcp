@@ -23,7 +23,10 @@ export function protectMcp(
   return requireMcpAuth(
     auth,
     async (request, claims) => {
-      const result = await resolveTenant(env, claims);
+      const result = await resolveTenant(env, claims, {
+        method: request.headers.get("mcp-method") ?? undefined,
+        name: request.headers.get("mcp-name") ?? undefined,
+      });
       if (!result.ok) return refusal(result.reason);
       return serveMcp(request, {
         token: bearerToken(request),

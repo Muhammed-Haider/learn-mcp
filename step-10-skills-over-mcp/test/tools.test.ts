@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mcpRequest, resultOf } from "./mcp-client";
 
 describe("tools/list", () => {
-  it("lists every tool, and only the five that change things are marked as writing", async () => {
+  it("lists every tool, and only the six that change things are marked as writing", async () => {
     const tools = resultOf((await mcpRequest("tools/list", {})).body).tools ?? [];
     const byName = Object.fromEntries(tools.map((t) => [t.name, t.annotations]));
 
@@ -22,6 +22,7 @@ describe("tools/list", () => {
       "remove_member",
       "search_sales_policy",
       "start_order",
+      "update_company_playbook",
       "update_company_settings",
     ]);
     // Only these may change anything; every other tool is read-only.
@@ -30,6 +31,8 @@ describe("tools/list", () => {
       create_order: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       // Overwrites settings in place; the same values twice give the same result.
       update_company_settings: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      // Replaces the whole company playbook; the same playbook twice gives the same result.
+      update_company_playbook: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
       // Adds an invitation; asking again returns the same one.
       invite_member: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       // Replaces a whole policy document (the old rules go); the same document twice gives the same result.

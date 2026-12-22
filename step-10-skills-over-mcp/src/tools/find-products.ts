@@ -33,7 +33,7 @@ export function registerFindProducts(
       description:
         "Find the user's own company's products by what they are for, in plain words (for example 'something to keep a laptop " +
         "cool' or 'a cable for a TV'), using each product's description. Returns the closest products with name, category, " +
-        "list price in PKR and description, closest first. Mention the products you use by name. If nothing is close enough " +
+        "list price (in the company's own currency, from get_company_settings) and description, closest first. Mention the products you use by name. If nothing is close enough " +
         "the result says abstained: tell the user the catalogue has nothing like that, without inventing a product. " +
         "For an exact product name, list_orders and get_sales_summary already know the names.",
       inputSchema: z.object({

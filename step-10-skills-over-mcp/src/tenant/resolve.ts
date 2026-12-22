@@ -2,7 +2,7 @@ import type { AuthInfo } from "@modelcontextprotocol/server";
 import { TENANT_CLAIM } from "../auth/config";
 import { DatabaseUnavailableError } from "../db/client";
 import { connectionStringFor, readTenancy } from "../db/tenants";
-import { logTenantRouted } from "../log";
+import { type McpCall, logTenantRouted } from "../log";
 import type { Role, TenantContext } from "./context";
 
 // The one place a TenantContext is made. protectMcp calls resolveTenant once
@@ -53,7 +53,7 @@ export function identityFromClaims(claims: { sub?: string; [claim: string]: unkn
 // no access at all); the role decides WHAT it may do there (tools check
 // ctx.role); the tenants table decides WHERE that data lives. All three are
 // read on every request.
-export async function resolveTenant(env: Env, claims: { sub?: string; [claim: string]: unknown }): Promise<TenantResult> {
+export async function resolveTenant(env: Env, claims: { sub?: string; [claim: string]: unknown }, call: McpCall = {}): Promise<TenantResult> {
   const identity = identityFromClaims(claims);
   if (!identity) return { ok: false, reason: "no-identity" };
   const role = await lookupRole(env.AUTH_DB, identity.userId, identity.orgId);
@@ -74,7 +74,7 @@ export async function resolveTenant(env: Env, claims: { sub?: string; [claim: st
   const ctx: TenantContext = { ...identity, role, tier: tenancy.tier, requestId: crypto.randomUUID() };
   // One line per request saying which database this company was routed to,
   // so `npx cf observability tail` (or the dashboard's Logs) shows the router at work.
-  logTenantRouted(ctx, tenancy.binding);
+  logTenantRouted(ctx, tenancy.binding, call);
   return { ok: true, ctx, connectionString };
 }
 

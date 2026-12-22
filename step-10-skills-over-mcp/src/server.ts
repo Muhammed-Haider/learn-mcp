@@ -19,6 +19,9 @@ import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
 import { registerStartOrder } from "./tools/start-order";
 import { embed } from "./search/embed";
 import { registerWidgets } from "./widgets/resources";
+import { SkillsExtension } from "@modelcontextprotocol/server/ext/skills";
+import { createSkillSource } from "./skills/source";
+import { registerUpdateCompanyPlaybook } from "./tools/update-company-playbook";
 
 // The factory createMcpHandler calls on every request. It must build a NEW
 // server each time: an McpServer can be connected to only one transport at a
@@ -60,6 +63,8 @@ export function createServer({ ctx, connectionString }: ResolvedTenant): McpServ
   // Company tools: settings live with the company's data (so `db`), cached in
   // KV; memberships live in D1, written through Better Auth's adapter.
   registerCompanySettings(server, db, env.SETTINGS_CACHE, ctx);
+  // The data behind the company-playbook skill (step 10), admins only.
+  registerUpdateCompanyPlaybook(server, db, env.SETTINGS_CACHE, ctx);
   registerListMyCompanies(server, env.AUTH_DB, ctx);
   // Better Auth is built only when a member tool actually runs: building it
   // starts database work, which must not be left pending on requests that
@@ -68,5 +73,15 @@ export function createServer({ ctx, connectionString }: ResolvedTenant): McpServ
   // MCP Apps widgets (step 09): the ui:// resources the sales tools will show.
   // The same files for every company; data arrives only in tool results.
   registerWidgets(server);
+  // Skills over MCP (step 10): the SDK answers skills/list and skills/get,
+  // serves the files through resources/read, publishes digests and declares
+  // the extension. Our source decides which skills this caller sees. The cache
+  // hint covers every skill result: private, because the list depends on the
+  // caller's company, so no shared cache may hand it to anyone else; ttl 0, so
+  // a changed playbook shows up on the next call.
+  new SkillsExtension({
+    source: createSkillSource(ctx, db, env.SETTINGS_CACHE),
+    cacheHint: { ttlMs: 0, cacheScope: "private" },
+  }).attach(server);
   return server;
 }
