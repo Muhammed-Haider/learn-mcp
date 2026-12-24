@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    // TypeScript only type-checks; cf builds the code with Cloudflare's Vite plugin.
+    "noEmit": true,
+    // Lets scripts/ import "./x.ts", which Node needs to run TypeScript
+    // directly (npm run db:migrate). Safe because nothing is emitted.
+    "allowImportingTsExtensions": true,
+    "strict": true,
+    "target": "es2024",
+    "lib": ["es2024"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    // Worker globals come from `cf workers types` (.cloudflare/types, in
+    // include below), not from the DOM lib.
+    "types": ["node", "@cloudflare/vitest-plugin/types"]
+  },
+  "include": [".cloudflare/types", "cloudflare.config.ts", "vite.config.ts", "src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts", "vitest.config.ts", "better-auth.config.ts"]
+}
