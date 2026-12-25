@@ -8,7 +8,9 @@ import { createAuth } from "./auth/config";
 import { registerCompanySettings } from "./tools/company-settings";
 import { registerCompareDesigns } from "./tools/compare-designs";
 import { registerCreateOrder } from "./tools/create-order";
+import { userStateFor } from "./state/for-user";
 import { registerDescribeSchema } from "./tools/describe-schema";
+import { registerDraftTools } from "./tools/draft";
 import { registerFindProducts } from "./tools/find-products";
 import { registerGetSalesSummary } from "./tools/get-sales-summary";
 import { registerListCompanyMembers } from "./tools/list-company-members";
@@ -18,6 +20,7 @@ import { registerMemberTools } from "./tools/members";
 import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
 import { registerStartOrder } from "./tools/start-order";
 import { embed } from "./search/embed";
+import { writeLimiter } from "./tools/write-limit";
 import { registerWidgets } from "./widgets/resources";
 import { SkillsExtension } from "@modelcontextprotocol/server/ext/skills";
 import { createSkillSource } from "./skills/source";
@@ -44,32 +47,41 @@ import { registerUpdateCompanyPlaybook } from "./tools/update-company-playbook";
 export function createServer({ ctx, connectionString }: ResolvedTenant): McpServer {
   const server = new McpServer({ name: "learn-mcp-step-11", version: "1.0.0" });
   const db = forTenant(connectionString, ctx.orgId);
+  // The signed-in user's own Durable Object (step 11): their draft order and
+  // their count of recent writes. Tools get a way to open the caller's object,
+  // never the binding, so no tool can open anyone else's. A fresh stub per
+  // call, because one that failed stays broken.
+  const userState = () => userStateFor(ctx);
+  // Every tool that changes something gets this and checks it first.
+  const limitWrite = writeLimiter(userState, ctx);
   registerDescribeSchema(server, db, ctx);
   registerAnswerBusinessQuestion(server, db, ctx);
   registerCompareDesigns(server, db, ctx);
   registerListOrders(server, db, ctx);
   registerGetSalesSummary(server, db, ctx);
-  registerCreateOrder(server, db, ctx);
+  registerCreateOrder(server, db, ctx, limitWrite);
   // Opens the order form widget (step 09); the form itself calls create_order.
   registerStartOrder(server, db, ctx);
+  // The draft order (step 11), kept in the user's own Durable Object.
+  registerDraftTools(server, db, userState, ctx, limitWrite);
   // Search by meaning (step 08): the question is embedded in the Worker
   // (Workers AI, or the test embedder in tests), then searched inside the
   // same company transaction as every other tool.
   const embedTexts = (texts: string[]) => embed(env, texts);
   registerSearchSalesPolicy(server, db, ctx, embedTexts);
   registerFindProducts(server, db, ctx, embedTexts);
-  registerAddPolicyDocument(server, db, ctx, embedTexts);
+  registerAddPolicyDocument(server, db, ctx, embedTexts, limitWrite);
   registerListCompanyMembers(server, env.AUTH_DB, ctx);
   // Company tools: settings live with the company's data (so `db`), cached in
   // KV; memberships live in D1, written through Better Auth's adapter.
-  registerCompanySettings(server, db, env.SETTINGS_CACHE, ctx);
+  registerCompanySettings(server, db, env.SETTINGS_CACHE, ctx, limitWrite);
   // The data behind the company-playbook skill (step 10), admins only.
-  registerUpdateCompanyPlaybook(server, db, env.SETTINGS_CACHE, ctx);
+  registerUpdateCompanyPlaybook(server, db, env.SETTINGS_CACHE, ctx, limitWrite);
   registerListMyCompanies(server, env.AUTH_DB, ctx);
   // Better Auth is built only when a member tool actually runs: building it
   // starts database work, which must not be left pending on requests that
   // never use it.
-  registerMemberTools(server, () => createAuth(env), env.AUTH_DB, env.BETTER_AUTH_URL, ctx);
+  registerMemberTools(server, () => createAuth(env), env.AUTH_DB, env.BETTER_AUTH_URL, ctx, limitWrite);
   // MCP Apps widgets (step 09): the ui:// resources the sales tools will show.
   // The same files for every company; data arrives only in tool results.
   registerWidgets(server);

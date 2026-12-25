@@ -63,7 +63,7 @@ export function likeSafe(text: string): string {
 
 // The customer, by exact email or exact name, ignoring case.
 export const FIND_CUSTOMER = `
-  SELECT customer_id::text AS customer_id, name, city
+  SELECT customer_id::text AS customer_id, name, email, city
     FROM customers
    WHERE org_id = $1 AND (lower(email) = lower($2) OR lower(name) = lower($2))`;
 
@@ -83,9 +83,10 @@ export const NEXT_ORDER_NO = `
     FROM orders
    WHERE org_id = $1`;
 
+// $5 is the draft it came from (step 11), or null for create_order.
 export const INSERT_ORDER = `
-  INSERT INTO orders (org_id, order_no, customer_id, order_date)
-  VALUES ($1, $2, $3::bigint, $4::date)
+  INSERT INTO orders (org_id, order_no, customer_id, order_date, draft_id)
+  VALUES ($1, $2, $3::bigint, $4::date, $5::uuid)
   RETURNING order_id::text AS order_id`;
 
 // Copies each product's CURRENT list price into unit_price: the copy on
@@ -98,6 +99,23 @@ export const INSERT_ORDER_ITEMS = `
     FROM unnest($3::bigint[], $4::int[]) AS i(product_id, quantity)
     JOIN products p ON p.org_id = $1 AND p.product_id = i.product_id
   RETURNING product_id::text AS product_id, quantity, unit_price::float8 AS unit_price`;
+
+// --- submit_draft (step 11) -------------------------------------------------
+
+// The order a draft has already become, if any: how a retried submit finds
+// the first one instead of recording it again (migration 0012).
+export const FIND_ORDER_BY_DRAFT = `
+  SELECT o.order_id::text AS order_id, o.order_no, to_char(o.order_date, 'YYYY-MM-DD') AS order_date, cu.name AS customer
+    FROM orders o
+    JOIN customers cu ON cu.org_id = o.org_id AND cu.customer_id = o.customer_id
+   WHERE o.org_id = $1 AND o.draft_id = $2::uuid`;
+
+export const FIND_ORDER_LINES = `
+  SELECT p.name AS product, oi.quantity, oi.unit_price::float8 AS unit_price
+    FROM order_items oi
+    JOIN products p ON p.org_id = oi.org_id AND p.product_id = oi.product_id
+   WHERE oi.org_id = $1 AND oi.order_id = $2::bigint
+   ORDER BY p.name`;
 
 // --- start_order (step 09) --------------------------------------------------
 

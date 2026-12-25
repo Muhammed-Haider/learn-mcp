@@ -1,9 +1,11 @@
+import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { forTenant, withDb } from "../../src/db/client";
 import { QUESTION_NAMES } from "../../src/sales/questions";
 import { copyDemoData } from "../../scripts/lib/seed";
 import { loadPolicies } from "../../scripts/lib/policies";
+import { userStateFor } from "../../src/state/for-user";
 import { TEST_MODEL } from "../../src/search/models";
 import { testEmbed } from "../../src/search/test-embedder";
 import { connectNewUser, connectToCompany, connectToCompanyWithRefresh, postAsBrowser, refreshAccessToken, type TestUser } from "../auth-helper";
@@ -108,6 +110,10 @@ beforeAll(async () => {
     )).rows[0],
   );
 
+  // Step 11: B's admin has a draft open for the secret customer and product.
+  const bDraft = await tool(b, "add_to_draft", { customer: SECRET_CUSTOMER, items: [{ product: SECRET_PRODUCT, quantity: 3 }] });
+  expect(bDraft.body.result?.isError, bDraft.raw).toBeFalsy();
+
   // A's member joins A directly (as an accepted invitation would leave it).
   await env.AUTH_DB.prepare("INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?, ?, ?, 'member', ?)")
     .bind(crypto.randomUUID(), orgA, aMember.userId, new Date().toISOString())
@@ -118,6 +124,15 @@ beforeAll(async () => {
     SECRET_PLAYBOOK, "4242424", "Zeta regional director",
   ];
 }, 120_000);
+
+// Step 11: each test starts with A's and B's write counts at zero. An attack
+// refused by the write limit would leak nothing without testing anything.
+beforeEach(async () => {
+  for (const [orgId, { userId }] of [[orgA, a], [orgB, b]] as const) {
+    const object = userStateFor({ orgId, userId, role: "admin", tier: "shared", requestId: "test" });
+    await runInDurableObject(object, (_object, state) => state.storage.kv.delete("writes"));
+  }
+});
 
 describe("every tool, called as company A, shows nothing of company B", () => {
   // One entry per tool. The test below fails if a tool is added without an
@@ -132,6 +147,17 @@ describe("every tool, called as company A, shows nothing of company B", () => {
     // Step 09: the order form's lists. Naming B's customer or product only
     // fills A's form in; the lists themselves must be A's alone.
     start_order: [{}, { customer: SECRET_CUSTOMER }, { customer: SECRET_EMAIL }, { items: [{ product: SECRET_PRODUCT, quantity: 1 }] }],
+    // Step 11: drafts, in this order: A tries B's names, then builds, views,
+    // submits and clears its own. It must never see or touch B's draft.
+    add_to_draft: [
+      { customer: SECRET_CUSTOMER },
+      { customer: SECRET_EMAIL },
+      { items: [{ product: SECRET_PRODUCT, quantity: 1 }] },
+      { items: [{ product: "USB-C Cable 1m", quantity: 1 }] },
+    ],
+    view_draft: [{}],
+    submit_draft: [{}],
+    clear_draft: [{}, {}],
     list_company_members: [{ limit: 100 }],
     get_company_settings: [{}],
     update_company_settings: [{ currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 100000 }],
@@ -167,11 +193,26 @@ describe("every tool, called as company A, shows nothing of company B", () => {
     expect(forB.body.result?.content[0]?.text.replace(b.email, "X")).toBe(
       forNobody.body.result?.content[0]?.text.replace("nobody-at-all@example.com", "X"),
     );
-    for (const [name, argSets] of Object.entries(attacks)) {
-      for (const args of argSets) {
-        const { raw } = await tool(a, name, args);
-        expectNoSecret(raw, `${name}(${JSON.stringify(args)})`, args);
-      }
+    const attack = async (name: string, args: Record<string, unknown>) => {
+      const { raw } = await tool(a, name, args);
+      expect(raw, `${name} never ran`).not.toContain("Write limit reached");
+      expectNoSecret(raw, `${name}(${JSON.stringify(args)})`, args);
+    };
+    // Reads don't affect each other, so four at a time keeps this test inside
+    // its limit. Writes, and view_draft, which reads what they left, go one by
+    // one afterwards, in the order listed above.
+    const oneByOne = [
+      "create_order", "add_to_draft", "view_draft", "submit_draft", "clear_draft", "update_company_settings",
+      "update_company_playbook", "invite_member", "remove_member", "add_policy_document",
+    ];
+    const reads = Object.entries(attacks)
+      .filter(([name]) => !oneByOne.includes(name))
+      .flatMap(([name, argSets]) => argSets.map((args) => [name, args] as const));
+    for (let i = 0; i < reads.length; i += 4) {
+      await Promise.all(reads.slice(i, i + 4).map(([name, args]) => attack(name, args)));
+    }
+    for (const name of oneByOne) {
+      for (const args of attacks[name]!) await attack(name, args);
     }
   }, 300_000);
 
@@ -195,6 +236,9 @@ describe("every tool, called as company A, shows nothing of company B", () => {
     const orders = await withDb(env.OWNER_DEDICATED_DATABASE_URL, async (db) => (await db.query("SELECT count(*)::int AS n FROM orders WHERE org_id = $1", [orgB])).rows[0].n);
     expect(orders).toBe(185);
     // B's secret policy is still B's, untouched by A's add_policy_document.
+    // Step 11: A's draft calls, clear_draft included, didn't reach B's draft.
+    const bDraft = await tool(b, "view_draft");
+    expect(bDraft.body.result?.structuredContent, bDraft.raw).toMatchObject({ customer: SECRET_CUSTOMER, lines: [{ product: SECRET_PRODUCT, quantity: 3 }] });
     const bRule = await tool(b, "search_sales_policy", { question: "Do Zeta platinum buyers get 90% off every order?" });
     expect(bRule.raw).toContain(SECRET_RULE);
   });

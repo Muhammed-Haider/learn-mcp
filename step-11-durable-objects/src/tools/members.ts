@@ -4,6 +4,7 @@ import type { Auth } from "../auth/config";
 import type { TenantContext } from "../tenant/context";
 import { toolError } from "./errors";
 import { logToolFailure } from "../log";
+import type { LimitWrite } from "./write-limit";
 
 // Admin-only member management for the caller's company (book lesson 18.14).
 //
@@ -51,7 +52,14 @@ async function memberByEmail(authDb: D1Database, orgId: string, address: string)
     .first<MemberRow>();
 }
 
-export function registerMemberTools(server: McpServer, makeAuth: () => Auth, authDb: D1Database, baseUrl: string, ctx: TenantContext): void {
+export function registerMemberTools(
+  server: McpServer,
+  makeAuth: () => Auth,
+  authDb: D1Database,
+  baseUrl: string,
+  ctx: TenantContext,
+  limitWrite: LimitWrite,
+): void {
   server.registerTool(
     "invite_member",
     {
@@ -71,6 +79,8 @@ export function registerMemberTools(server: McpServer, makeAuth: () => Auth, aut
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ email: address, role }) => {
+      const refused = await limitWrite("invite_member");
+      if (refused) return refused;
       if (ctx.role !== "admin") return forbidden("invite_member");
       try {
         if (await memberByEmail(authDb, ctx.orgId, address)) {
@@ -134,6 +144,8 @@ export function registerMemberTools(server: McpServer, makeAuth: () => Auth, aut
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async ({ email: address }) => {
+      const refused = await limitWrite("remove_member");
+      if (refused) return refused;
       if (ctx.role !== "admin") return forbidden("remove_member");
       try {
         const target = await memberByEmail(authDb, ctx.orgId, address);

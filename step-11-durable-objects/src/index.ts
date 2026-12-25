@@ -7,6 +7,10 @@ import { createServer } from "./server";
 import { ACCEPT_INVITATION_PATH } from "./tools/members";
 import { tenantFromAuthInfo } from "./tenant/resolve";
 
+// Cloudflare finds a Durable Object class by its export from this file. It is
+// only application state behind the tools: the /mcp handler stays stateless.
+export { UserState } from "./state/user-state";
+
 // Created once, when the Worker starts. The handler itself holds no request
 // data: on every request it calls `createServer` to build a fresh McpServer,
 // answers that one request, and throws the server away. `authInfo` is what

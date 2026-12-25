@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, exports } from "cf/config";
 // Imported as a module (not a path string) so the generated types know the
 // Worker's exports: the tests call exports.default.fetch from cloudflare:workers.
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
@@ -22,6 +22,12 @@ export default defineConfig({
 		// 2026-08-04, so no nodejs_compat flag is needed.
 		compatibilityDate: "2026-12-06",
 		entrypoint,
+		// Tells Cloudflare to create storage for the class src/index.ts exports.
+		// "sqlite" is the storage kind for every new class, and the only one on
+		// the free plan.
+		exports: {
+			UserState: exports.durableObject({ storage: "sqlite" }),
+		},
 		observability: {
 			enabled: true,
 		},
@@ -72,6 +78,12 @@ export default defineConfig({
 			EMBEDDINGS: bindings.text("workers-ai"),
 			SETTINGS_CACHE: bindings.kv({
 				id: "82f2e9c71d0d4859842aa50994d74133",
+			}),
+			// Each signed-in user's own state (src/state/): this Worker's UserState
+			// class, one object per company and user.
+			USER_STATE: bindings.durableObject({
+				worker: "learn-mcp-step-11",
+				exportName: "UserState",
 			}),
 		},
 	},

@@ -54,7 +54,7 @@ Today, `protectMcp` builds a `Caller { userId, orgId, role }`. `orgId` comes fro
 | 14 | Scripts (`db:migrate`, `db:seed`, `db:app-password`) | Neon as owner | one database at a time | `db:migrate:all` runs migrations on the shared database and then every dedicated one, and stops on the first failure. Seed keeps `setTenant()` per company |
 | 15 | Hyperdrive | both configs | shared config, caching off | The dedicated config also has caching off (the cache keys on SQL text, not the company) |
 | 16 | Background work (steps 12 to 15) | none yet | n/a | `TenantEnvelope { orgId, userId, requestId }` type now. Handlers re-check membership before acting |
-| 17 | Durable Objects (step 11) | none yet | n/a | `tenantObjectName(ctx)` gives `org:<orgId>:user:<userId>` |
+| 17 | Durable Objects (step 11): `UserState`, the draft order and the write limit | one object per company and user | n/a | Built: `src/state/for-user.ts` is the only place that opens one, by `tenantObjectName(ctx)` = `org:<orgId>:user:<userId>`. It takes only the tenant context, and no tool takes a user, company or draft id. The order a draft becomes is written to Neon under the company's row-level security, and is unique per `(org_id, draft_id)` (migration 0012). The write limit (20 a minute) is counted in the same object, so each user has a separate count in each company |
 
 Rules that hold for every row above: the company comes only from the verified token; no tool, resource or prompt takes an `org_id` or `user_id`; a token speaks for one company for its whole life, and switching means reconnecting.
 

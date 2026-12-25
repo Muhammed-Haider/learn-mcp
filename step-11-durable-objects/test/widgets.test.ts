@@ -91,6 +91,8 @@ describe("widget resources", () => {
     // What the widget does through the host: pick from start_order, then call create_order.
     const opened = await mcpRequest("tools/call", { name: "start_order", arguments: {} });
     const form = opened.body.result?.structuredContent as { products: { name: string }[]; customers: { email: string }[] };
+    // If start_order failed, show its error rather than "undefined (reading 'customers')".
+    expect(form, JSON.stringify(opened.body)).toBeDefined();
     const { body } = await mcpRequest("tools/call", {
       name: "create_order",
       arguments: { customer: form.customers[0]!.email, items: [{ product: form.products[0]!.name, quantity: 2 }] },
@@ -116,7 +118,7 @@ describe("widget resources", () => {
     expect(describe("create_order")).toMatch(/start_order/);
     expect(describe("answer_business_question")).toMatch(/get_sales_summary/);
     // Every description is read on every request, so keep them short.
-    for (const name of ["list_orders", "get_sales_summary", "start_order", "create_order"]) {
+    for (const name of ["list_orders", "get_sales_summary", "start_order", "create_order", "add_to_draft", "view_draft", "clear_draft", "submit_draft"]) {
       expect(describe(name).length, name).toBeLessThan(1_000);
     }
   });

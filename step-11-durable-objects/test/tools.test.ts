@@ -2,13 +2,15 @@ import { describe, expect, it } from "vitest";
 import { mcpRequest, resultOf } from "./mcp-client";
 
 describe("tools/list", () => {
-  it("lists every tool, and only the six that change things are marked as writing", async () => {
+  it("lists every tool, and only the nine that change things are marked as writing", async () => {
     const tools = resultOf((await mcpRequest("tools/list", {})).body).tools ?? [];
     const byName = Object.fromEntries(tools.map((t) => [t.name, t.annotations]));
 
     expect(Object.keys(byName).sort()).toEqual([
       "add_policy_document",
+      "add_to_draft",
       "answer_business_question",
+      "clear_draft",
       "compare_designs",
       "create_order",
       "describe_schema",
@@ -22,13 +24,21 @@ describe("tools/list", () => {
       "remove_member",
       "search_sales_policy",
       "start_order",
+      "submit_draft",
       "update_company_playbook",
       "update_company_settings",
+      "view_draft",
     ]);
     // Only these may change anything; every other tool is read-only.
     const writers: Record<string, Record<string, boolean>> = {
       // Adds an order, never removes one; twice makes two orders.
       create_order: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+      // Edits an unsubmitted draft; quantities are replaced, so twice is the same as once.
+      add_to_draft: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      // Throws the draft away for good.
+      clear_draft: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+      // Turns the draft into an order; the same draft never becomes two.
+      submit_draft: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       // Overwrites settings in place; the same values twice give the same result.
       update_company_settings: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       // Replaces the whole company playbook; the same playbook twice gives the same result.

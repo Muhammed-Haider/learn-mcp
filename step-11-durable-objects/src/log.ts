@@ -21,6 +21,13 @@ export function logToolFailure(ctx: TenantContext, tool: string, error: unknown)
   console.error(JSON.stringify({ event: "tool_failed", org_id: ctx.orgId, request_id: ctx.requestId, tool, error: logSafe(error) }));
 }
 
+// A draft order cleared by its alarm (step 11). No request started this, so
+// there is no company or request id to log: the object's id, a hash of its
+// name, stands in for them. Never the customer or the products.
+export function logDraftExpired(objectId: string, ageHours: number, wasSubmitting: boolean): void {
+  console.log(JSON.stringify({ event: "draft_expired", object_id: objectId, age_hours: ageHours, was_submitting: wasSubmitting }));
+}
+
 // Which MCP method a request called, from the spec's Mcp-Method and Mcp-Name
 // headers: the method and the tool name or resource URI, never the arguments.
 // It lets the logs show whether a client loaded a skill (skills/list,

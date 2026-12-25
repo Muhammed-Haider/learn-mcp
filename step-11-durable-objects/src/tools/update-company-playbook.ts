@@ -4,6 +4,7 @@ import type { Db } from "../db/client";
 import type { TenantContext } from "../tenant/context";
 import { type Playbook, playbookKey, playbookSchema } from "../skills/company-playbook";
 import { databaseError, toolError } from "./errors";
+import type { LimitWrite } from "./write-limit";
 
 // update_company_playbook (step 10): an admin sets the data behind the
 // company-playbook skill. The values are stored as plain data and shown in
@@ -16,7 +17,7 @@ function summary(p: Playbook): string {
   return `${target}, ${p.product_terms.length} product term(s) and ${p.sign_off_steps.length} sign-off step(s)`;
 }
 
-export function registerUpdateCompanyPlaybook(server: McpServer, db: Db, cache: KVNamespace, ctx: TenantContext): void {
+export function registerUpdateCompanyPlaybook(server: McpServer, db: Db, cache: KVNamespace, ctx: TenantContext, limitWrite: LimitWrite): void {
   server.registerTool(
     "update_company_playbook",
     {
@@ -37,6 +38,8 @@ export function registerUpdateCompanyPlaybook(server: McpServer, db: Db, cache: 
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async (playbook) => {
+      const refused = await limitWrite("update_company_playbook");
+      if (refused) return refused;
       // The role was read from the membership table on this request, so a
       // demoted admin is refused on their very next call.
       if (ctx.role !== "admin") {

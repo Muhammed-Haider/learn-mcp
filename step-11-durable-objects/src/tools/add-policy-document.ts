@@ -7,6 +7,7 @@ import type { Embedded } from "../search/embed";
 import { DocumentFormatError, MAX_RULES, splitIntoPassages, type SplitDocument } from "../search/passages";
 import type { TenantContext } from "../tenant/context";
 import { databaseError, toolError } from "./errors";
+import type { LimitWrite } from "./write-limit";
 
 // Lets a company admin add or replace one of the company's policy documents
 // in the chat: split into one passage per numbered rule, embedded through
@@ -22,6 +23,7 @@ export function registerAddPolicyDocument(
   db: Db,
   ctx: TenantContext,
   embed: (texts: string[]) => Promise<Embedded>,
+  limitWrite: LimitWrite,
 ): void {
   server.registerTool(
     "add_policy_document",
@@ -53,6 +55,8 @@ export function registerAddPolicyDocument(
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async ({ document_id, text }) => {
+      const refused = await limitWrite("add_policy_document");
+      if (refused) return refused;
       // The role was read from the membership table on this request.
       if (ctx.role !== "admin") {
         return toolError(

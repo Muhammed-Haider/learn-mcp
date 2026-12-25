@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Db } from "../db/client";
 import { type TenantContext, tenantKey } from "../tenant/context";
 import { databaseError, toolError } from "./errors";
+import type { LimitWrite } from "./write-limit";
 
 // Each company's own settings (book lesson 19.11): stored in Neon under
 // row-level security (db/migrations/0008), cached in Workers KV under
@@ -41,7 +42,7 @@ const NO_SETTINGS =
   "This company has no settings yet. A company admin can set all three (currency, fiscal year start month and " +
   "sales threshold) with update_company_settings. No default is assumed.";
 
-export function registerCompanySettings(server: McpServer, db: Db, cache: KVNamespace, ctx: TenantContext): void {
+export function registerCompanySettings(server: McpServer, db: Db, cache: KVNamespace, ctx: TenantContext, limitWrite: LimitWrite): void {
   const key = tenantKey(ctx, "settings");
 
   server.registerTool(
@@ -111,6 +112,8 @@ export function registerCompanySettings(server: McpServer, db: Db, cache: KVName
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ currency, fiscal_year_start_month, sales_threshold }) => {
+      const refused = await limitWrite("update_company_settings");
+      if (refused) return refused;
       // The role was read from the membership table on this request.
       if (ctx.role !== "admin") {
         return toolError(
