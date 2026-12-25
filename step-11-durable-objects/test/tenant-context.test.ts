@@ -95,5 +95,5 @@ describe("a tool argument that names another company", () => {
     const own = await call(seller, "describe_schema", {});
     const ownTables = own.reply.result?.structuredContent?.tables as { name: string; rowsInYourCompany: number }[];
     expect(ownTables.find((t) => t.name === "orders")?.rowsInYourCompany).toBe(184);
-  }, 60_000);
+  }, 180_000);
 });

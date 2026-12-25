@@ -55,14 +55,14 @@ describe("company settings", () => {
     expect(await env.SETTINGS_CACHE.get(`org:${orgId}:settings`)).not.toBeNull();
     const cached = await as(admin, "get_company_settings");
     expect(sc(cached)).toMatchObject({ from_cache: true, settings: { currency: "PKR" } });
-  }, 60_000);
+  }, 180_000);
 
   it("clears the cache on update, so the next read shows the change", async () => {
     await as(admin, "update_company_settings", { sales_threshold: 500000 });
     expect(await env.SETTINGS_CACHE.get(`org:${orgId}:settings`)).toBeNull();
     const r = await as(admin, "get_company_settings");
     expect(sc(r)).toMatchObject({ from_cache: false, settings: { sales_threshold: 500000, currency: "PKR" } });
-  }, 60_000);
+  }, 180_000);
 
   it("never shows one company's settings to another", async () => {
     const r = await as(other, "get_company_settings");
@@ -80,7 +80,7 @@ describe("company settings", () => {
     } finally {
       await setRole(admin, orgId, "admin");
     }
-  }, 60_000);
+  }, 180_000);
 });
 
 describe("members: invite, accept, list, remove", () => {
@@ -144,7 +144,7 @@ describe("members: invite, accept, list, remove", () => {
     expect(companies).toHaveLength(2);
     expect(companies.filter((c) => c.current)).toHaveLength(1);
     expect(text(mine)).toContain("connect again");
-  }, 60_000);
+  }, 180_000);
 
   it("removes a member, who loses access on their next call with a token for that company", async () => {
     const token = await connectToCompany(invitee, orgId);
@@ -157,5 +157,5 @@ describe("members: invite, accept, list, remove", () => {
 
     const after = await call(token, "describe_schema");
     expect(after.status).toBe(403);
-  }, 60_000);
+  }, 180_000);
 });

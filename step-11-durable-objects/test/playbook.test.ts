@@ -55,7 +55,7 @@ beforeAll(async () => {
     .bind(crypto.randomUUID(), orgId, member.userId, new Date().toISOString())
     .run();
   memberToken = await connectToCompany(member, orgId);
-}, 120_000);
+}, 360_000);
 
 describe("the company-playbook skill", () => {
   it("isn't offered until the company has a playbook", async () => {

@@ -117,7 +117,7 @@ describe("copying the demo data into your company (npm run db:seed)", () => {
     });
     // Two full copies plus counts are many round trips to Neon, which can take
     // more than the default 15 seconds from a slow connection.
-  }, 60_000);
+  }, 180_000);
 
   it("refuses the demo company itself and an empty ID", async () => {
     await withDb(env.OWNER_DATABASE_URL, async (db) => {

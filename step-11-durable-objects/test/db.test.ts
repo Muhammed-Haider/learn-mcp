@@ -68,5 +68,5 @@ describe("forTenant, the only runner the tools get", () => {
   it("stops a query that runs longer than 5 seconds", async () => {
     const db = forTenant(app(), "org-a");
     await expect(db((c) => c.query("SELECT pg_sleep(6)"))).rejects.toThrow(/statement timeout/);
-  }, 20_000);
+  }, 60_000);
 });

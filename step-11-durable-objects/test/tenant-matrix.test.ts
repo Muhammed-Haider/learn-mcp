@@ -39,7 +39,7 @@ beforeAll(async () => {
       )
     ).rows[0]!;
   });
-}, 60_000);
+}, 180_000);
 
 // Runs every check as `me` on a client already inside a transaction (with
 // the company set, or deliberately not), and returns what went wrong. Each
@@ -117,14 +117,14 @@ describe("the data matrix", () => {
     const [asA, asB] = await Promise.all([matrixAsConnector(A, B), matrixAsConnector(B, A)]);
     expect(asA).toEqual([]);
     expect(asB).toEqual([]);
-  }, 60_000);
+  }, 180_000);
 
   it("shows a company with no data nothing at all", async () => {
     const problems = await matrixAsConnector(EMPTY, A);
     // The only complaints are that it has no rows of its own, which is true.
     expect(problems.every((p) => p.startsWith("can't see its own"))).toBe(true);
     expect(problems).toHaveLength(TABLES.length);
-  }, 60_000);
+  }, 180_000);
 
   it("sees no rows at all when no company is set (it fails closed)", async () => {
     const counts = await withDb(env.HYPERDRIVE.connectionString, async (db) => {
@@ -141,17 +141,17 @@ describe("the data matrix", () => {
 describe("planted bugs the matrix must catch", () => {
   it("catches the control run passing: the planting itself changes nothing", async () => {
     expect(await matrixWithPlantedBug("", true)).toEqual([]);
-  }, 60_000);
+  }, 180_000);
 
   it("bug 1, a policy whose WITH CHECK is true: A can write an order into B", async () => {
     const problems = await matrixWithPlantedBug("ALTER POLICY tenant_isolation ON orders WITH CHECK (true)", true);
     expect(problems).toContain(`writes an order into ${B}`);
-  }, 60_000);
+  }, 180_000);
 
   it("bug 2, a query run outside forTenant: the company is never set, so the tool sees nothing of its own", async () => {
     const problems = await matrixWithPlantedBug("", false);
     for (const table of TABLES) expect(problems).toContain(`can't see its own ${table}`);
-  }, 60_000);
+  }, 180_000);
 
   it("bug 3, a tool query with no org_id filter: the matrix can't see it, because row-level security still hides B", async () => {
     const unfiltered = "SELECT count(*)::int AS n FROM orders"; // the planted bug: no WHERE org_id = $1
@@ -166,5 +166,5 @@ describe("planted bugs the matrix must catch", () => {
     const asOwner = await withDb(env.OWNER_DATABASE_URL, async (db) => (await db.query<{ n: number }>(unfiltered)).rows[0]!.n);
     expect(asOwner).toBeGreaterThan(aOnly);
     // test/query-check.test.ts is the check that catches this one.
-  }, 60_000);
+  }, 180_000);
 });

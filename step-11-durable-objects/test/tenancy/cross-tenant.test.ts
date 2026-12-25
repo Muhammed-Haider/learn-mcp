@@ -123,7 +123,7 @@ beforeAll(async () => {
     SECRET_CUSTOMER, SECRET_EMAIL, "Gwadar", "AED", "987654", orgB, b.email, SECRET_RULE, SECRET_PRODUCT, "zeta-secret",
     SECRET_PLAYBOOK, "4242424", "Zeta regional director",
   ];
-}, 120_000);
+}, 360_000);
 
 // Step 11: each test starts with A's and B's write counts at zero. An attack
 // refused by the write limit would leak nothing without testing anything.
@@ -214,7 +214,7 @@ describe("every tool, called as company A, shows nothing of company B", () => {
     for (const name of oneByOne) {
       for (const args of attacks[name]!) await attack(name, args);
     }
-  }, 300_000);
+  }, 900_000);
 
   it("answers an order for B's customer exactly as for a customer that doesn't exist", async () => {
     const items = [{ product: "USB-C Cable 1m", quantity: 1 }];
@@ -333,7 +333,7 @@ describe("guessed IDs and handles", () => {
     type Got = { skill: { resources: { digest: string }[] } };
     const digestOf = (view: { body: McpReply }) => (view.body.result as unknown as Got).skill.resources[0]!.digest;
     expect(digestOf(viewsA[1]!)).not.toBe(digestOf(viewsB[1]!));
-  }, 180_000);
+  }, 540_000);
 
   it("has no other resource or prompt that could be read by URI, and refuses a guessed one", async () => {
     // Step 05 removed the notes and their note:// resources. If more resources
@@ -449,5 +449,5 @@ describe("access after removal", () => {
     expect(after.status).toBe(403);
     const refreshed = await refreshAccessToken({ ...aMember, refreshToken });
     expect(refreshed.ok).toBe(false);
-  }, 60_000);
+  }, 180_000);
 });

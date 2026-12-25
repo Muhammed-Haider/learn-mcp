@@ -60,15 +60,21 @@ export default defineConfig({
     // Every tool call now also reads the company's tenants row (step 07), one
     // more Neon connection, and a test that makes several calls from a laptop
     // far from Neon can pass 15 seconds. A wrong answer still fails at once.
-    testTimeout: 60_000,
+    // Measured on 2026-12-25 from Pakistan through a VPN: opening one Neon
+    // connection took about 2 seconds, and 7 to 9 in a slow spell. A tool call
+    // opens two, so the longest test (nine calls) needs about 90 seconds on a
+    // good day, and passed 180 in a slow spell with nothing wrong.
+    testTimeout: 300_000,
     // A beforeAll that signs users up and seeds the demo data makes many
     // round trips to Neon, and the first one may wait for the test branch's
     // compute to wake, so it gets more than the 10 second default.
-    hookTimeout: 60_000,
+    hookTimeout: 180_000,
     // Every test file talks to the same small Neon compute (0.25 CU) at once.
     // With 19 files in parallel, a busy compute can push one query past the
     // tools' 5-second statement limit, which then fails a test that is fine.
-    // Four files at a time keeps the load down.
-    maxWorkers: 4,
+    // Two files at a time keeps the load down, on Neon and on a slow
+    // connection: with three or four, orders made at the same moment waited
+    // for each other past those 5 seconds.
+    maxWorkers: 2,
   },
 });

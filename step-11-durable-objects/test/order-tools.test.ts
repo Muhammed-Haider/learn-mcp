@@ -59,7 +59,7 @@ describe("list_orders", () => {
     } while (cursor);
     expect(seen).toHaveLength(184);
     expect(new Set(seen).size).toBe(184);
-  }, 60_000);
+  }, 180_000);
 
   it("filters by customer, product and dates, and reports the matching total", async () => {
     const ayesha = data(await callAs(seller, "list_orders", { customer: "ayesha" }));
@@ -149,7 +149,7 @@ describe("create_order", () => {
     // It is the newest order now.
     const newest = data(await callAs(seller, "list_orders", { limit: 1 })).orders[0];
     expect(newest.order_no).toBe(order.order_no);
-  }, 60_000);
+  }, 180_000);
 
   it("gives each of several orders made at the same moment its own number", async () => {
     const [first] = await someProducts();
@@ -158,7 +158,7 @@ describe("create_order", () => {
     );
     const numbers = replies.map((r) => data(r).order_no);
     expect(new Set(numbers).size).toBe(3);
-  }, 60_000);
+  }, 180_000);
 
   it("writes nothing when one product doesn't exist, because it's one transaction", async () => {
     const [first] = await someProducts();
@@ -172,7 +172,7 @@ describe("create_order", () => {
     });
     expect(errorText(reply)).toBe(NO_SUCH_PRODUCT);
     expect(await orderCount(sellerOrg)).toBe(before);
-  }, 60_000);
+  }, 180_000);
 
   it("answers the same whether a customer is missing or belongs to another company", async () => {
     const missing = await callAs(seller, "create_order", { customer: "Nobody Ltd", items: [{ product: "x", quantity: 1 }] });

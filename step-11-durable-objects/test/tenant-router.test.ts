@@ -48,7 +48,7 @@ beforeAll(async () => {
   // The same demo data for both, each in its own database.
   await withDb(env.OWNER_DATABASE_URL, (db) => copyDemoData(db, sharedOrg));
   await withDb(env.OWNER_DEDICATED_DATABASE_URL, (db) => copyDemoData(db, enterpriseOrg));
-}, 60_000);
+}, 180_000);
 
 describe("a shared company", () => {
   it("is registered on the shared tier by its first call", async () => {
