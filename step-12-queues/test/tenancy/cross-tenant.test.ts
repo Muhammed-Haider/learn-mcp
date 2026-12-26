@@ -144,6 +144,9 @@ describe("every tool, called as company A, shows nothing of company B", () => {
     list_orders: [{}, { customer: "Zeta" }, { customer: SECRET_EMAIL }, { customer: "Secret Traders", from: "2020-01-01" }],
     get_sales_summary: [{ group_by: "customer", limit: 100 }, { group_by: "product", limit: 100 }, { group_by: "month", limit: 100 }],
     create_order: [{ customer: SECRET_CUSTOMER, items: [{ product: "USB-C Cable 1m", quantity: 1 }] }, { customer: SECRET_EMAIL, items: [{ product: "USB-C Cable 1m", quantity: 1 }] }],
+    // Step 12: an import naming B's customer and product. The reply comes before
+    // any row is looked at, so it can't say whether they exist.
+    bulk_import_orders: [{ csv: `order_date,customer,product,quantity,unit_price\n2026-01-05,${SECRET_CUSTOMER},${SECRET_PRODUCT},1,1` }],
     // Step 09: the order form's lists. Naming B's customer or product only
     // fills A's form in; the lists themselves must be A's alone.
     start_order: [{}, { customer: SECRET_CUSTOMER }, { customer: SECRET_EMAIL }, { items: [{ product: SECRET_PRODUCT, quantity: 1 }] }],
@@ -202,7 +205,7 @@ describe("every tool, called as company A, shows nothing of company B", () => {
     // its limit. Writes, and view_draft, which reads what they left, go one by
     // one afterwards, in the order listed above.
     const oneByOne = [
-      "create_order", "add_to_draft", "view_draft", "submit_draft", "clear_draft", "update_company_settings",
+      "create_order", "bulk_import_orders", "add_to_draft", "view_draft", "submit_draft", "clear_draft", "update_company_settings",
       "update_company_playbook", "invite_member", "remove_member", "add_policy_document",
     ];
     const reads = Object.entries(attacks)
@@ -376,7 +379,7 @@ describe("KV keys", () => {
 });
 
 describe("a query with its WHERE clause removed", () => {
-  const TABLES = ["categories", "customers", "products", "orders", "order_items", "company_settings", "tenants"];
+  const TABLES = ["categories", "customers", "products", "orders", "order_items", "company_settings", "tenants", "imports", "import_failed_rows"];
 
   it("still sees only A's rows through A's connection: row-level security, not the WHERE, keeps companies apart", async () => {
     for (const table of TABLES) {

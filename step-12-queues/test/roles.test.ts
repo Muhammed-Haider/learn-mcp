@@ -35,6 +35,7 @@ describe("the connector role stockroom_app", () => {
     ["create a table", "CREATE TABLE sneaky (id int)"],
     ["change a table", "ALTER TABLE orders ADD COLUMN sneaky int"],
     ["drop a table", "DROP TABLE order_items"],
+    ["change who started an import", "UPDATE imports SET started_by = 'x'"],
     ["empty a table with TRUNCATE, which row-level security doesn't cover", "TRUNCATE orders"],
     ["delete rows", "DELETE FROM orders"],
     ["update rows", "UPDATE products SET list_price = 0"],

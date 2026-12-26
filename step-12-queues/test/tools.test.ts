@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mcpRequest, resultOf } from "./mcp-client";
 
 describe("tools/list", () => {
-  it("lists every tool, and only the nine that change things are marked as writing", async () => {
+  it("lists every tool, and only the ten that change things are marked as writing", async () => {
     const tools = resultOf((await mcpRequest("tools/list", {})).body).tools ?? [];
     const byName = Object.fromEntries(tools.map((t) => [t.name, t.annotations]));
 
@@ -10,6 +10,7 @@ describe("tools/list", () => {
       "add_policy_document",
       "add_to_draft",
       "answer_business_question",
+      "bulk_import_orders",
       "clear_draft",
       "compare_designs",
       "create_order",
@@ -33,6 +34,8 @@ describe("tools/list", () => {
     const writers: Record<string, Record<string, boolean>> = {
       // Adds an order, never removes one; twice makes two orders.
       create_order: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+      // Adds orders, never removes one; the same CSV twice is one import.
+      bulk_import_orders: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       // Edits an unsubmitted draft; quantities are replaced, so twice is the same as once.
       add_to_draft: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       // Throws the draft away for good.

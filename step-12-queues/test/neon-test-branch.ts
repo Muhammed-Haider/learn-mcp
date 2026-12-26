@@ -105,7 +105,14 @@ export function deleteTestBranch(): void {
   const name = process.env.NEON_TEST_BRANCH;
   if (!name) return;
   try {
-    neonctl(`branches delete ${name}`);
+    try {
+      neonctl(`branches delete ${name}`);
+    } catch {
+      // When Neon rejects an old sign-in, neonctl 9.15.3 refreshes it but then
+      // loses the branch name ("Not enough non-option arguments"). The new
+      // sign-in is saved by then, so a second try works.
+      neonctl(`branches delete ${name}`);
+    }
   } catch (error) {
     // Don't fail the run over cleanup, but say how to clean up by hand.
     console.error(`Could not delete Neon branch ${name}. Delete it with: neonctl branches delete ${name} --project-id ${TEST_PROJECT_ID}`, error);

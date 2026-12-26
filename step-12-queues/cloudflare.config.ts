@@ -2,6 +2,7 @@ import { bindings, defineConfig, exports, triggers } from "cf/config";
 // Imported as a module (not a path string) so the generated types know the
 // Worker's exports: the tests call exports.default.fetch from cloudflare:workers.
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
+import type { OrderImportMessage } from "./src/imports/message.ts";
 
 // Step 12: the step 11 multi-tenant sales server with per-user state, copied to
 // add background bulk imports with Queues. Configured for the Cloudflare CLI
@@ -87,7 +88,7 @@ export default defineConfig({
 			}),
 			// The producer side of bulk imports: bulk_import_orders sends batches
 			// of rows here and returns straight away.
-			ORDER_IMPORTS: bindings.queue({
+			ORDER_IMPORTS: bindings.queue<OrderImportMessage>({
 				name: "learn-mcp-step-12-order-imports",
 			}),
 		},

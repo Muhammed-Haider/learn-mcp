@@ -7,10 +7,11 @@ import { logSafe } from "../src/tools/errors";
 // checked in the catalogue of the real test database.
 
 // The five sales tables, each company's settings (migration 0008), and the
-// policy documents and passages for search by meaning (migration 0009).
+// policy documents and passages for search by meaning (migration 0009), and
+// the bulk imports and their failed rows (migration 0013).
 const TABLES = [
   "categories", "customers", "products", "orders", "order_items", "company_settings",
-  "policy_documents", "policy_passages",
+  "policy_documents", "policy_passages", "imports", "import_failed_rows",
 ];
 
 const asOwner = <T>(sql: string, params: unknown[] = []) =>

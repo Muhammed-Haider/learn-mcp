@@ -5,6 +5,7 @@ import type { ResolvedTenant } from "./tenant/resolve";
 import { registerAddPolicyDocument } from "./tools/add-policy-document";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
 import { createAuth } from "./auth/config";
+import { registerBulkImportOrders } from "./tools/bulk-import-orders";
 import { registerCompanySettings } from "./tools/company-settings";
 import { registerCompareDesigns } from "./tools/compare-designs";
 import { registerCreateOrder } from "./tools/create-order";
@@ -64,6 +65,9 @@ export function createServer({ ctx, connectionString }: ResolvedTenant): McpServ
   registerStartOrder(server, db, ctx);
   // The draft order (step 11), kept in the user's own Durable Object.
   registerDraftTools(server, db, userState, ctx, limitWrite);
+  // Bulk imports (step 12): the tool puts rows on the queue, and this Worker's
+  // queue consumer saves them later.
+  registerBulkImportOrders(server, db, env.ORDER_IMPORTS, ctx, limitWrite);
   // Search by meaning (step 08): the question is embedded in the Worker
   // (Workers AI, or the test embedder in tests), then searched inside the
   // same company transaction as every other tool.
