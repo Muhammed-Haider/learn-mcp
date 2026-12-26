@@ -1,0 +1,20 @@
+{
+  // Type-checks the widgets only (npm run typecheck runs `tsc -p widgets`).
+  // Widgets run in a browser, so they get the DOM lib and JSX, which the
+  // Worker's tsconfig deliberately leaves out.
+  "compilerOptions": {
+    "noEmit": true,
+    "strict": true,
+    "target": "es2022",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "jsx": "react-jsx",
+    // vite.config.ts runs in Node; the widgets themselves use no Node API.
+    "types": ["node", "vite/client"]
+  },
+  "include": ["src", "vite.config.ts"]
+}

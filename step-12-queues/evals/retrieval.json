@@ -1,0 +1,156 @@
+{
+  "about": "Retrieval question set for search_sales_policy (step 08). Six questions per company: five the policies answer, each with the document and line(s) that answer it, and one off-topic question the search must abstain on. Company A loads data/policies/company-a, company B loads data/policies/company-b. Run it with the real model: npm run eval:retrieval. CI runs it with the test embedder (test/retrieval.test.ts) and fails if either number drops below the baseline for that model.",
+  "top_k": 3,
+  "baseline": {
+    "test-lexicon-v1": {
+      "found_in_top_3": 10,
+      "correct_abstentions": 2
+    },
+    "@cf/baai/bge-m3": {
+      "found_in_top_3": 10,
+      "correct_abstentions": 2
+    }
+  },
+  "questions": [
+    {
+      "company": "company-a",
+      "question": "Can I knock 20% off if the sales manager approves?",
+      "expect": {
+        "document": "discounts",
+        "lines": [
+          5
+        ]
+      }
+    },
+    {
+      "company": "company-a",
+      "question": "Is it ok to give someone buying for the first time 15% off?",
+      "expect": {
+        "document": "discounts",
+        "lines": [
+          7
+        ]
+      }
+    },
+    {
+      "company": "company-a",
+      "question": "A customer wants their money back for earbuds they already opened",
+      "expect": {
+        "document": "returns",
+        "lines": [
+          8
+        ]
+      }
+    },
+    {
+      "company": "company-a",
+      "question": "How long does a trade customer have to pay an invoice?",
+      "expect": {
+        "document": "credit-terms",
+        "lines": [
+          4
+        ]
+      }
+    },
+    {
+      "company": "company-a",
+      "question": "What happens if a customer pays two months late?",
+      "expect": {
+        "document": "credit-terms",
+        "lines": [
+          8
+        ]
+      }
+    },
+    {
+      "company": "company-a",
+      "question": "What is the office Wi-Fi password?",
+      "expect": "abstain"
+    },
+    {
+      "company": "company-b",
+      "question": "Do I need approval to take 15% off?",
+      "expect": {
+        "document": "discounts",
+        "lines": [
+          4,
+          5
+        ]
+      }
+    },
+    {
+      "company": "company-b",
+      "question": "A new client wants a discount on their very first order",
+      "expect": {
+        "document": "discounts",
+        "lines": [
+          7
+        ]
+      }
+    },
+    {
+      "company": "company-b",
+      "question": "Can a customer who paid cash get a refund to their card?",
+      "expect": {
+        "document": "returns",
+        "lines": [
+          8
+        ]
+      }
+    },
+    {
+      "company": "company-b",
+      "question": "Is there a fee for returning an expensive unopened TV?",
+      "expect": {
+        "document": "returns",
+        "lines": [
+          6
+        ]
+      }
+    },
+    {
+      "company": "company-b",
+      "question": "We have an invoice 35 days overdue, can we still take new orders from them?",
+      "expect": {
+        "document": "credit-terms",
+        "lines": [
+          7
+        ]
+      }
+    },
+    {
+      "company": "company-b",
+      "question": "How many days of annual leave do staff get?",
+      "expect": "abstain"
+    }
+  ],
+  "product_codes": {
+    "about": "Search by words beside search by meaning, for product-code questions. find_products embeds each product's description, which never contains the code, so this checks whether a word search on the product name is needed too (hybrid search). Run by npm run eval:retrieval only.",
+    "questions": [
+      {
+        "query": "10000mAh",
+        "expect": "Power Bank 10000mAh"
+      },
+      {
+        "query": "USB-C 1m",
+        "expect": "USB-C Cable 1m"
+      },
+      {
+        "query": "20W",
+        "expect": "20W Fast Charger"
+      }
+    ]
+  },
+  "last_run": {
+    "date": "2026-12-11",
+    "model": "@cf/baai/bge-m3",
+    "found_in_top_3": "10/10",
+    "correct_abstentions": "2/2",
+    "threshold_window": [
+      0.476,
+      0.669
+    ],
+    "policy_threshold_chosen": 0.55,
+    "product_codes": "all three ranked first by meaning (0.545 to 0.751), same as by words, so no hybrid search added"
+  }
+}
