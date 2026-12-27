@@ -1,10 +1,12 @@
-import { runInDurableObject } from "cloudflare:test";
+import { createExecutionContext, createMessageBatch, getQueueResult, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { forTenant, withDb } from "../../src/db/client";
+import worker from "../../src/index";
 import { QUESTION_NAMES } from "../../src/sales/questions";
 import { copyDemoData } from "../../scripts/lib/seed";
 import { loadPolicies } from "../../scripts/lib/policies";
+import { REASONS } from "../../src/imports/check-rows";
 import { userStateFor } from "../../src/state/for-user";
 import { TEST_MODEL } from "../../src/search/models";
 import { testEmbed } from "../../src/search/test-embedder";
@@ -147,6 +149,8 @@ describe("every tool, called as company A, shows nothing of company B", () => {
     // Step 12: an import naming B's customer and product. The reply comes before
     // any row is looked at, so it can't say whether they exist.
     bulk_import_orders: [{ csv: `order_date,customer,product,quantity,unit_price\n2026-01-05,${SECRET_CUSTOMER},${SECRET_PRODUCT},1,1` }],
+    // Its own latest, and B's import, filled in below.
+    get_import_status: [{}],
     // Step 09: the order form's lists. Naming B's customer or product only
     // fills A's form in; the lists themselves must be A's alone.
     start_order: [{}, { customer: SECRET_CUSTOMER }, { customer: SECRET_EMAIL }, { items: [{ product: SECRET_PRODUCT, quantity: 1 }] }],
@@ -189,6 +193,16 @@ describe("every tool, called as company A, shows nothing of company B", () => {
 
   it("leaks no secret of B in any reply, with every argument A could try", async () => {
     attacks.remove_member = [{ email: b.email }];
+    // An import B started, with a failed row, and one made up: the same answer.
+    const bImport = await withDb(env.OWNER_DEDICATED_DATABASE_URL, async (db) => {
+      const id = (await db.query("INSERT INTO imports (org_id, started_by, file_hash, total_rows, status) VALUES ($1, $2, 'status-attack', 1, 'queued') RETURNING import_id::text", [orgB, b.userId])).rows[0].import_id as string;
+      await db.query("INSERT INTO import_failed_rows VALUES ($1, $2, 2, 'test')", [orgB, id]);
+      return id;
+    });
+    attacks.get_import_status = [{}, { import_id: bImport }];
+    const [guessed, madeUp] = await Promise.all([bImport, crypto.randomUUID()].map((import_id) => tool(a, "get_import_status", { import_id })));
+    expect(guessed!.body.result?.isError).toBe(true);
+    expect(guessed!.body.result?.content).toEqual(madeUp!.body.result?.content);
     // B's admin, looked up from A: the answer must be the same "no member of
     // this company" as for an email nobody uses, so membership isn't confirmed.
     const forB = await tool(a, "remove_member", { email: b.email });
@@ -413,6 +427,51 @@ describe("a query with its WHERE clause removed", () => {
         { write: true },
       ),
     ).rejects.toThrow(/row-level security/);
+  });
+});
+
+// Step 12: a queue message carries its company, so the consumers must not
+// believe a wrong one. Only this server writes to the queue; these messages
+// are what a bug or a leaked queue credential could put there.
+describe("queue messages that mix up companies", () => {
+  const cells = ["2026-01-05", SECRET_CUSTOMER, SECRET_PRODUCT, "1", "1"];
+  const deliver = async (queue: string, orgId: string, importId: string) => {
+    const batch = createMessageBatch(`learn-mcp-step-12-order-imports${queue}`, [
+      { id: "m1", timestamp: new Date(), attempts: 1, body: { v: 1, tenant: { orgId, userId: a.userId, requestId: "test" }, importId, rows: [{ row: 2, cells }] } },
+    ]);
+    const ctx = createExecutionContext();
+    await worker.queue(batch, env);
+    return getQueueResult(batch, ctx);
+  };
+  const newImport = async (ownerUrl: string, orgId: string, userId: string) =>
+    withDb(ownerUrl, async (db) =>
+      (await db.query("INSERT INTO imports (org_id, started_by, file_hash, total_rows, status) VALUES ($1, $2, $3, 1, 'queued') RETURNING import_id::text", [orgId, userId, crypto.randomUUID()])).rows[0].import_id as string,
+    );
+  const stateOf = (ownerUrl: string, importId: string) =>
+    withDb(ownerUrl, async (db) =>
+      (await db.query(
+        `SELECT status, (SELECT count(*)::int FROM orders o WHERE o.import_id = i.import_id) AS orders,
+                (SELECT array_agg(reason) FROM import_failed_rows f WHERE f.import_id = i.import_id) AS reasons
+           FROM imports i WHERE import_id = $1`,
+        [importId],
+      )).rows[0],
+    );
+
+  it.each(["", "-dlq"])("change nothing in B's import, whether they name A or B (queue%s)", async (queue) => {
+    const bImport = await newImport(env.OWNER_DEDICATED_DATABASE_URL, orgB, b.userId);
+    for (const orgId of [orgA, orgB]) {
+      // Acknowledged: another try would find the same.
+      expect((await deliver(queue, orgId, bImport)).explicitAcks).toEqual(["m1"]);
+    }
+    expect(await stateOf(env.OWNER_DEDICATED_DATABASE_URL, bImport)).toEqual({ status: "queued", orders: 0, reasons: null });
+  });
+
+  it("tell A nothing about B's customer or product: the reason is the one for any unknown name", async () => {
+    const aImport = await newImport(env.OWNER_DATABASE_URL, orgA, a.userId);
+    await deliver("", orgA, aImport);
+    const { orders, reasons } = await stateOf(env.OWNER_DATABASE_URL, aImport);
+    expect(orders).toBe(0);
+    expect(reasons).toEqual([`${REASONS.noCustomer} ${REASONS.noProduct}`]);
   });
 });
 

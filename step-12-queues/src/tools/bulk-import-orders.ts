@@ -27,12 +27,12 @@ export function registerBulkImportOrders(
         "Import many past or current sales orders into the user's own company from CSV text. The first line is the " +
         `header, with exactly these columns in any order: ${COLUMNS.join(",")}. Each line after it is one order for one ` +
         "product: the date as YYYY-MM-DD, today or earlier; the customer's exact name or email; the product's exact " +
-        "name; a whole number; and the price paid for one unit, in the company's own currency. The price is taken from " +
-        `the file, not from the catalogue. At most ${MAX_ROWS} orders. Pass on the user's CSV as it is: never invent, correct or ` +
+        "name; a whole number; and the price paid for one unit (not the catalogue's), in the company's currency. " +
+        `At most ${MAX_ROWS} orders. Pass on the user's CSV as it is: never invent, correct or ` +
         "leave out rows. It returns an import ID right away and the orders are saved in the background, so don't tell " +
-        "the user they are saved. Bad rows are skipped and don't stop the others. Calling it again with the same CSV is " +
-        "safe: it imports nothing twice. Only company admins may use it; for anyone else it returns a 403 'forbidden' " +
-        "error, so don't retry it for a member. For a single order, use start_order or create_order.",
+        "the user they are saved: check with get_import_status. Bad rows are skipped and don't stop the others. Calling it again with the same CSV is " +
+        "safe: it imports nothing twice. Admins only: don't retry a 403 'forbidden' error. " +
+        "For a single order, use start_order or create_order.",
       inputSchema: z.object({
         csv: z
           .string()
@@ -92,8 +92,10 @@ export function registerBulkImportOrders(
           import_id: record.import_id, rows_queued: record.total_rows, messages: messages.length, already_started: !isNew,
         },
       });
-      if (record.status === "queued") {
-        return reply(`This CSV was already started as import ${record.import_id}, so nothing new was queued. To import more orders, send a CSV with only the new rows.`);
+      // Already on the queue. Unless it is unfinished after a day: then its
+      // messages have expired, and they are sent again below, under the same id.
+      if (record.status === "queued" && !record.overdue) {
+        return reply(`This CSV was already started as import ${record.import_id}, so nothing new was queued. See how it went with get_import_status. To import more orders, send a CSV with only the new rows.`);
       }
 
       try {
@@ -117,7 +119,8 @@ export function registerBulkImportOrders(
         logToolFailure(ctx, "bulk_import_orders", error);
       }
       return reply(
-        `Started import ${record.import_id}: ${record.total_rows} orders are queued. They are being saved in the background, and the import isn't finished yet.`,
+        `${isNew ? "Started" : "Continued"} import ${record.import_id}: ${record.total_rows} orders are queued. They are being saved in the background, and the import isn't finished yet. ` +
+          "Check it with get_import_status and this import ID in about 15 seconds.",
       );
     },
   );

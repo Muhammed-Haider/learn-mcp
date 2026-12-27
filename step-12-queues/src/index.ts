@@ -3,6 +3,7 @@ import { corsPreflight, isPublicOAuthPath, withCors } from "./auth/cors";
 import { AUTH_BASE_PATH, CONSENT_PATH, createAuth, SELECT_COMPANY_PATH, SIGN_IN_PATH } from "./auth/config";
 import { acceptInvitationPage, consentPage, PAGE_SCRIPT_PATH, pageScript, selectCompanyPage, signInPage } from "./auth/pages";
 import { protectMcp } from "./auth/protect-mcp";
+import { consumeImports } from "./imports/consumer";
 import { createServer } from "./server";
 import { ACCEPT_INVITATION_PATH } from "./tools/members";
 import { tenantFromAuthInfo } from "./tenant/resolve";
@@ -73,4 +74,9 @@ export default {
     // gets a plain 404 instead of an MCP error.
     return new Response("Not found. The MCP endpoint is /mcp.", { status: 404 });
   },
+
+  // Cloudflare calls this with messages from the queues listed under triggers
+  // in cloudflare.config.ts. No token here: consumeImports takes the company
+  // and user from each message and checks them again.
+  queue: (batch, env) => consumeImports(batch, env),
 } satisfies ExportedHandler<Env>;

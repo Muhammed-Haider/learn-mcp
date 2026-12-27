@@ -31,7 +31,11 @@ export const orderImportMessage = z.strictObject({
   // looks up the current one, because it may have changed by then.
   tenant: z.strictObject({ orgId: z.string().min(1), userId: z.string().min(1), requestId: z.string().min(1) }),
   importId: z.uuid(),
-  rows: z.array(importRow).min(1).max(ROWS_PER_MESSAGE),
+  rows: z
+    .array(importRow)
+    .min(1)
+    .max(ROWS_PER_MESSAGE)
+    .refine((rows) => new Set(rows.map((r) => r.row)).size === rows.length, "A row number appears twice"),
 });
 
 export type ImportRow = z.infer<typeof importRow>;

@@ -3,7 +3,7 @@ import { TENANT_CLAIM } from "../auth/config";
 import { DatabaseUnavailableError } from "../db/client";
 import { connectionStringFor, readTenancy } from "../db/tenants";
 import { type McpCall, logTenantRouted } from "../log";
-import type { Role, TenantContext } from "./context";
+import type { Role, TenantContext, Tier } from "./context";
 
 // The one place a TenantContext is made. protectMcp calls resolveTenant once
 // per /mcp request, after the token's signature, issuer, audience and expiry
@@ -59,9 +59,29 @@ export async function resolveTenant(env: Env, claims: { sub?: string; [claim: st
   const role = await lookupRole(env.AUTH_DB, identity.userId, identity.orgId);
   if (!role) return { ok: false, reason: "not-a-member" };
 
+  const route = await routeCompany(env, identity.orgId);
+  if (!route.ok) return route;
+
+  const ctx: TenantContext = { ...identity, role, tier: route.tier, requestId: crypto.randomUUID() };
+  // One line per request saying which database this company was routed to,
+  // so `npx cf observability tail` (or the dashboard's Logs) shows the router at work.
+  logTenantRouted(ctx, route.binding, call);
+  return { ok: true, ctx, connectionString: route.connectionString };
+}
+
+export type CompanyRoute =
+  | { ok: true; tier: Tier; binding: string; connectionString: string }
+  | { ok: false; reason: "no-database" | "database-down" };
+
+// Which database a company's data lives in. Shared by /mcp (above) and the
+// queue consumers (src/imports/consumer.ts). It says nothing about whether
+// anyone may use that data: the caller checks that with lookupRole. The
+// consumer needs them apart, because an import whose user was removed must
+// still be marked refused in the company's database.
+export async function routeCompany(env: Env, orgId: string): Promise<CompanyRoute> {
   let tenancy;
   try {
-    tenancy = await readTenancy(env.HYPERDRIVE.connectionString, identity.orgId);
+    tenancy = await readTenancy(env.HYPERDRIVE.connectionString, orgId);
   } catch (error) {
     if (error instanceof DatabaseUnavailableError) return { ok: false, reason: "database-down" };
     throw error;
@@ -70,12 +90,7 @@ export async function resolveTenant(env: Env, claims: { sub?: string; [claim: st
   // is refused, never sent to the shared database instead.
   const connectionString = connectionStringFor(env, tenancy.binding);
   if (!connectionString) return { ok: false, reason: "no-database" };
-
-  const ctx: TenantContext = { ...identity, role, tier: tenancy.tier, requestId: crypto.randomUUID() };
-  // One line per request saying which database this company was routed to,
-  // so `npx cf observability tail` (or the dashboard's Logs) shows the router at work.
-  logTenantRouted(ctx, tenancy.binding, call);
-  return { ok: true, ctx, connectionString };
+  return { ok: true, tier: tenancy.tier, binding: tenancy.binding, connectionString };
 }
 
 // The MCP SDK hands the server factory an AuthInfo for each request.

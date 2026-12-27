@@ -28,6 +28,18 @@ export function logDraftExpired(objectId: string, ageHours: number, wasSubmittin
   console.log(JSON.stringify({ event: "draft_expired", object_id: objectId, age_hours: ageHours, was_submitting: wasSubmitting }));
 }
 
+// One line per queue message a consumer handled (step 12): ids and counts,
+// never a row's values. The request id is the one of the tool call that
+// started the import, so the import can be followed from there.
+export function logImportMessage(
+  event: string,
+  messageId: string,
+  details: { org_id?: string; request_id?: string; import_id?: string; [field: string]: unknown } = {},
+  level: "log" | "error" = "log",
+): void {
+  console[level](JSON.stringify({ event, message_id: messageId, ...details }));
+}
+
 // Which MCP method a request called, from the spec's Mcp-Method and Mcp-Name
 // headers: the method and the tool name or resource URI, never the arguments.
 // It lets the logs show whether a client loaded a skill (skills/list,

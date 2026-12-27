@@ -13,6 +13,7 @@ import { userStateFor } from "./state/for-user";
 import { registerDescribeSchema } from "./tools/describe-schema";
 import { registerDraftTools } from "./tools/draft";
 import { registerFindProducts } from "./tools/find-products";
+import { registerGetImportStatus } from "./tools/get-import-status";
 import { registerGetSalesSummary } from "./tools/get-sales-summary";
 import { registerListCompanyMembers } from "./tools/list-company-members";
 import { registerListMyCompanies } from "./tools/list-my-companies";
@@ -68,6 +69,7 @@ export function createServer({ ctx, connectionString }: ResolvedTenant): McpServ
   // Bulk imports (step 12): the tool puts rows on the queue, and this Worker's
   // queue consumer saves them later.
   registerBulkImportOrders(server, db, env.ORDER_IMPORTS, ctx, limitWrite);
+  registerGetImportStatus(server, db, ctx);
   // Search by meaning (step 08): the question is embedded in the Worker
   // (Workers AI, or the test embedder in tests), then searched inside the
   // same company transaction as every other tool.

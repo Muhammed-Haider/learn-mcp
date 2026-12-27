@@ -2,9 +2,10 @@ import { z } from "zod";
 import { isoDate, todayUtc } from "./dates";
 
 // The parts of an order that create_order and the draft tools both take, so
-// they accept exactly the same values.
+// they accept exactly the same values. Bulk imports check their rows with the
+// same rules (src/imports/check-rows.ts).
 
-const orderItem = z.object({
+export const orderItem = z.object({
   product: z
     .string()
     .trim()

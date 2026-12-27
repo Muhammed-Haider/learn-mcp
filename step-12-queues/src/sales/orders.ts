@@ -78,10 +78,12 @@ export const FIND_PRODUCTS = `
 // with the transaction, so it works through Hyperdrive's pooled connections.
 export const LOCK_ORDER_NUMBERS = `SELECT pg_advisory_xact_lock(hashtextextended('order-numbers:' || $1, 0))`;
 
+// At least four digits. Not a plain lpad(..., 4): that CUTS a longer number,
+// so the order after SO-9999 would get SO-1000 again. Bulk imports (step 12)
+// make numbers that high likely.
 export const NEXT_ORDER_NO = `
-  SELECT 'SO-' || lpad((coalesce(max(substring(order_no FROM 4)::int), 0) + 1)::text, 4, '0') AS order_no
-    FROM orders
-   WHERE org_id = $1`;
+  SELECT 'SO-' || CASE WHEN n < 10000 THEN lpad(n::text, 4, '0') ELSE n::text END AS order_no
+    FROM (SELECT coalesce(max(substring(order_no FROM 4)::int), 0) + 1 AS n FROM orders WHERE org_id = $1) AS next`;
 
 // $5 is the draft it came from (step 11), or null for create_order.
 export const INSERT_ORDER = `

@@ -105,17 +105,37 @@ export default defineConfig({
 				// Don't wait longer than 5 seconds to collect those 5 messages, so a
 				// small import starts quickly.
 				maxBatchTimeout: 5,
-				// After the first try, try a failed message 3 more times, 30 seconds
-				// apart. That rides out a short Neon outage (about 90 seconds).
+				// After the first try, try a failed message 3 more times. The consumer
+				// asks for 30, 60 and then 120 seconds between tries, which rides out
+				// an outage of about 3 minutes. retryDelay is only used if the handler
+				// crashes before it can ask.
 				maxRetries: 3,
 				retryDelay: 30,
 				// At most 2 calls at once, so a big import can't crowd the small Neon
 				// compute that the tools also use.
 				maxConcurrency: 2,
 				// Where a message goes when its retries run out, instead of being
-				// deleted. That queue gets its own consumer in instruction 5, which
-				// marks the message's rows failed.
+				// deleted. Its consumer, below, marks the message's rows failed.
 				deadLetterQueue: "learn-mcp-step-12-order-imports-dlq",
+			}),
+			// The dead-letter consumer: gives up on a message's rows, so the
+			// import still finishes. Without it the message would be deleted when
+			// the queue's retention ends (24 hours on the free plan) and the
+			// import would wait forever.
+			triggers.queue({
+				name: "learn-mcp-step-12-order-imports-dlq",
+				maxBatchSize: 5,
+				maxBatchTimeout: 5,
+				// Messages usually get here because Neon was down, so this consumer
+				// is far more patient: 10 more tries, 1, 2, 4, 8, 16, 32 and then
+				// four times 60 minutes apart, about 5 hours in all. That is well
+				// inside the 24 hours. There is no queue after this one: a message
+				// that fails for all 5 hours is deleted, and its last
+				// import_message_retry log line holds the import id.
+				maxRetries: 10,
+				retryDelay: 60,
+				// Never urgent, so one call at a time.
+				maxConcurrency: 1,
 			}),
 		],
 	},

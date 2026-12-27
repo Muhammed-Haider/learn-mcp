@@ -118,7 +118,7 @@ describe("widget resources", () => {
     expect(describe("create_order")).toMatch(/start_order/);
     expect(describe("answer_business_question")).toMatch(/get_sales_summary/);
     // Every description is read on every request, so keep them short.
-    for (const name of ["list_orders", "get_sales_summary", "start_order", "create_order", "add_to_draft", "view_draft", "clear_draft", "submit_draft"]) {
+    for (const name of ["list_orders", "get_sales_summary", "start_order", "create_order", "add_to_draft", "view_draft", "clear_draft", "submit_draft", "bulk_import_orders", "get_import_status"]) {
       expect(describe(name).length, name).toBeLessThan(1_000);
     }
   });
