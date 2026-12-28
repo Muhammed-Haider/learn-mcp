@@ -1,0 +1,69 @@
+/* The orders table. Colours come from theme.css (the host's, or fallbacks),
+ * so it follows the chat's light or dark theme. */
+
+.orders-scroll {
+  /* Long pages scroll inside the widget instead of making the chat very tall. */
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid var(--sr-border);
+  border-radius: 8px;
+}
+
+.orders table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.orders caption {
+  caption-side: top;
+  text-align: left;
+  padding: 8px 10px;
+  color: var(--sr-text-muted);
+}
+
+.orders th,
+.orders td {
+  padding: 6px 10px;
+  text-align: left;
+  border-top: 1px solid var(--sr-border);
+  white-space: nowrap;
+}
+
+.orders thead th {
+  /* The header stays in view while the rows scroll. */
+  position: sticky;
+  top: 0;
+  background: var(--sr-bg-muted);
+  font-weight: 600;
+}
+
+.orders tbody th {
+  font-weight: 500;
+}
+
+.orders .num {
+  text-align: right;
+}
+
+.orders-paging {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.orders-paging button {
+  font: inherit;
+  padding: 4px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--sr-border);
+  background: var(--sr-bg-muted);
+  color: var(--sr-text);
+  cursor: pointer;
+}
+
+.orders-paging button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
