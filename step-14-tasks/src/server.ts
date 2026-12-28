@@ -16,6 +16,7 @@ import { registerDraftTools } from "./tools/draft";
 import { registerFindProducts } from "./tools/find-products";
 import { registerGetImportStatus } from "./tools/get-import-status";
 import { registerGetReportStatus } from "./tools/get-report-status";
+import { registerGenerateSalesReport } from "./tools/generate-sales-report";
 import { registerGetSalesSummary } from "./tools/get-sales-summary";
 import { registerListCompanyMembers } from "./tools/list-company-members";
 import { registerListMyCompanies } from "./tools/list-my-companies";
@@ -24,6 +25,7 @@ import { registerMemberTools } from "./tools/members";
 import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
 import { registerStartOrder } from "./tools/start-order";
 import { registerStartSalesReport } from "./tools/start-sales-report";
+import { reportTasks } from "./tasks/report-tasks";
 import { embed } from "./search/embed";
 import { writeLimiter } from "./tools/write-limit";
 import { registerWidgets } from "./widgets/resources";
@@ -50,8 +52,11 @@ import { registerUpdateCompanyPlaybook } from "./tools/update-company-playbook";
 // Hyperdrive, logged in as the connector role, so the Worker holds no
 // database password of its own and can't change the schema.
 export function createServer({ ctx, connectionString }: ResolvedTenant): McpServer {
-  const server = new McpServer({ name: "learn-mcp-step-14", version: "1.0.0" });
   const db = forTenant(connectionString, ctx.orgId);
+  // Sales reports as MCP tasks (step 14). The server declares the extension
+  // and answers tasks/get, tasks/update and tasks/cancel for this caller only.
+  const tasks = reportTasks(db, env.SALES_REPORTS, ctx);
+  const server = new McpServer({ name: "learn-mcp-step-14", version: "1.0.0" }, { extensions: [tasks] });
   // The signed-in user's own Durable Object (step 11): their draft order and
   // their count of recent writes. Tools get a way to open the caller's object,
   // never the binding, so no tool can open anyone else's. A fresh stub per
@@ -76,6 +81,9 @@ export function createServer({ ctx, connectionString }: ResolvedTenant): McpServ
   // The yearly sales report (step 13): one tool starts a Workflow run, one
   // reads how far it is, and one sends it an admin's approval. All go to the caller's own company in Neon
   // first; the Workflow binding is only ever used with an id found there.
+  // generate_sales_report (step 14) starts the same run, but as a task for a
+  // client that knows Tasks. The step 13 tools stay for every other client.
+  registerGenerateSalesReport(server, db, env.SALES_REPORTS, tasks, ctx, limitWrite);
   registerStartSalesReport(server, db, env.SALES_REPORTS, ctx, limitWrite);
   registerGetReportStatus(server, db, env.SALES_REPORTS, ctx);
   registerApproveReport(server, db, env.SALES_REPORTS, ctx, limitWrite);

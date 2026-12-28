@@ -11,7 +11,7 @@ import { userStateFor } from "../../src/state/for-user";
 import { TEST_MODEL } from "../../src/search/models";
 import { testEmbed } from "../../src/search/test-embedder";
 import { connectNewUser, connectToCompany, connectToCompanyWithRefresh, postAsBrowser, refreshAccessToken, type TestUser } from "../auth-helper";
-import { type McpReply, mcpHttpRequest } from "../mcp-client";
+import { type McpReply, mcpHttpRequest, WITH_TASKS } from "../mcp-client";
 
 // The cross-tenant suite (book lessons 18.13 and 19.12). Two companies:
 //   A, on the shared tier: its rows sit in the shared tables, next to other
@@ -40,8 +40,8 @@ let orgB: string;
 let bOrder: { order_id: string; order_date: string };
 let secrets: string[];
 
-async function call(token: string, method: string, params: Record<string, unknown>): Promise<{ status: number; body: McpReply; raw: string }> {
-  const response = await exports.default.fetch(mcpHttpRequest(method, params, 1, token));
+async function call(token: string, method: string, params: Record<string, unknown>, capabilities: Record<string, unknown> = {}): Promise<{ status: number; body: McpReply; raw: string }> {
+  const response = await exports.default.fetch(mcpHttpRequest(method, params, 1, token, capabilities));
   const raw = await response.text();
   return { status: response.status, body: JSON.parse(raw) as McpReply, raw };
 }
@@ -153,6 +153,7 @@ describe("every tool, called as company A, shows nothing of company B", () => {
     get_import_status: [{}],
     // Step 13: a year without orders, so the run it starts ends at once.
     start_sales_report: [{ year: 2001 }],
+    generate_sales_report: [{ year: 2002 }],
     // Its own latest, and B's reports, filled in below.
     get_report_status: [{}],
     approve_report: [], // filled in below with B's draft
@@ -227,6 +228,18 @@ describe("every tool, called as company A, shows nothing of company B", () => {
       expect((await tool(a, "get_report_status", { run_id })).body.result?.content).toEqual(noReport.body.result?.content);
       expect((await tool(b, "get_report_status", { run_id })).raw).toContain(SECRET_CUSTOMER); // B can read it
     }
+    // Step 14: the same reports as tasks. For A they don't exist, by any method.
+    const task = (user: TestUser, method: string, taskId: string) => call(user.token, method, { taskId, ...(method === "tasks/update" && { inputResponses: {} }) }, WITH_TASKS);
+    for (const method of ["tasks/get", "tasks/update", "tasks/cancel"]) {
+      const noTask = await task(a, method, crypto.randomUUID());
+      expect(noTask.body.error, noTask.raw).toMatchObject({ code: -32602, message: "Task not found" });
+      for (const id of bReports) {
+        const guess = await task(a, method, id);
+        expect(guess.body.error, method).toEqual(noTask.body.error);
+        expectNoSecret(guess.raw, method, { taskId: id });
+      }
+    }
+    for (const id of bReports) expect((await task(b, "tasks/get", id)).raw).toContain(SECRET_CUSTOMER); // B can read it
     // B's admin, looked up from A: the answer must be the same "no member of
     // this company" as for an email nobody uses, so membership isn't confirmed.
     const forB = await tool(a, "remove_member", { email: b.email });
@@ -243,7 +256,7 @@ describe("every tool, called as company A, shows nothing of company B", () => {
     // its limit. Writes, and view_draft, which reads what they left, go one by
     // one afterwards, in the order listed above.
     const oneByOne = [
-      "create_order", "bulk_import_orders", "start_sales_report", "approve_report", "add_to_draft", "view_draft", "submit_draft", "clear_draft", "update_company_settings",
+      "create_order", "bulk_import_orders", "start_sales_report", "generate_sales_report", "approve_report", "add_to_draft", "view_draft", "submit_draft", "clear_draft", "update_company_settings",
       "update_company_playbook", "invite_member", "remove_member", "add_policy_document",
     ];
     const reads = Object.entries(attacks)

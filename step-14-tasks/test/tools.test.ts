@@ -17,6 +17,7 @@ describe("tools/list", () => {
       "create_order",
       "describe_schema",
       "find_products",
+      "generate_sales_report",
       "get_company_settings",
       "get_import_status",
       "get_report_status",
@@ -41,6 +42,7 @@ describe("tools/list", () => {
       // Adds orders, never removes one; the same CSV twice is one import.
       bulk_import_orders: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       // Adds a report; once it has ended, the same call makes another one.
+      generate_sales_report: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       start_sales_report: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       // Publishes a draft; approving it twice publishes it once.
       approve_report: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },

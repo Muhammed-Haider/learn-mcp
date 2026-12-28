@@ -72,6 +72,7 @@ describe("the write tools over /mcp", () => {
   const writes: Record<string, Record<string, unknown>> = {
     create_order: { customer: "Ayesha Traders", items },
     bulk_import_orders: { csv: "order_date,customer,product,quantity,unit_price\n2026-01-05,Ayesha Traders,USB-C Cable 1m,1,450" },
+    generate_sales_report: { year: 2026 },
     start_sales_report: { year: 2026 },
     approve_report: { run_id: "00000000-0000-4000-8000-000000000000" },
     add_to_draft: { customer: "Ayesha Traders", items },

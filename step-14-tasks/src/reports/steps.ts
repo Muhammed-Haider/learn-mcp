@@ -28,6 +28,7 @@ export const END_REASONS = {
   tooManyOrders: `The year has more than ${MAX_ORDERS} orders, which is the most one report can cover.`,
   approverNotAdmin: "The person who approved this report is no longer an admin of the company, so it wasn't published.",
   notApprovedInTime: "No admin approved the report within 7 days, so it wasn't published.",
+  brokeOff: "The report's work stopped unexpectedly, so it wasn't finished and nothing was published.",
   keptFailing: "The report couldn't be finished, because a step kept failing. Nothing was published. Start it again later.",
 } as const;
 

@@ -50,12 +50,16 @@ export function mcpFetch(method: string, params: Record<string, unknown>, id = 1
   return exports.default.fetch(mcpHttpRequest(method, params, id));
 }
 
+// Client capabilities of a client that knows the Tasks extension (step 14).
+export const WITH_TASKS = { extensions: { "io.modelcontextprotocol/tasks": {} } };
+
 // Builds the HTTP request, so a test can also send it to a handler of its own.
 export function mcpHttpRequest(
   method: string,
   params: Record<string, unknown>,
   id = 1,
   token: string | undefined = bearer,
+  clientCapabilities: Record<string, unknown> = {},
 ): Request {
   return new Request("https://example.com/mcp", {
     method: "POST",
@@ -68,6 +72,7 @@ export function mcpHttpRequest(
       // Spec headers: the server cross-checks them against the body.
       ...(typeof params.name === "string" && { "mcp-name": params.name }),
       ...(typeof params.uri === "string" && { "mcp-name": params.uri }),
+      ...(typeof params.taskId === "string" && { "mcp-name": params.taskId }),
     },
     body: JSON.stringify({
       jsonrpc: "2.0",
@@ -77,7 +82,7 @@ export function mcpHttpRequest(
         ...params,
         _meta: {
           "io.modelcontextprotocol/protocolVersion": PROTOCOL_VERSION,
-          "io.modelcontextprotocol/clientCapabilities": {},
+          "io.modelcontextprotocol/clientCapabilities": clientCapabilities,
         },
       },
     }),
