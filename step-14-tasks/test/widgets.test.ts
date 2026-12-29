@@ -26,7 +26,7 @@ beforeAll(async () => {
 });
 
 describe("widget resources", () => {
-  it("lists the three widgets with the MCP Apps MIME type", async () => {
+  it("lists the four widgets with the MCP Apps MIME type", async () => {
     const { status, body } = await mcpRequest("resources/list", {});
     expect(status).toBe(200);
     const resources = body.result?.resources ?? [];
@@ -71,6 +71,15 @@ describe("widget resources", () => {
     // Opening the form writes nothing; only create_order writes, and it has no widget of its own.
     expect(byName.get("start_order")?.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
     expect(byName.get("create_order")?._meta?.ui).toBeUndefined();
+  });
+
+  it("links get_report_status to the status view, and keeps generate_sales_report without one so that it can be a task", async () => {
+    const { body } = await mcpRequest("tools/list", {});
+    const tools = (body.result?.tools ?? []) as { name: string; _meta?: { ui?: { resourceUri?: string } } }[];
+    const uriOf = (name: string) => tools.find((t) => t.name === name)?._meta?.ui?.resourceUri;
+    expect(uriOf("get_report_status")).toBe(WIDGET_URIS.taskStatus);
+    expect(tools.some((t) => t.name === "generate_sales_report")).toBe(true);
+    expect(uriOf("generate_sales_report")).toBeUndefined();
   });
 
   it("gives the form the company's products and customers, small, and records nothing", async () => {

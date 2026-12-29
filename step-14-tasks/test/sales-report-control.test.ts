@@ -12,6 +12,7 @@ import { combinePages } from "../src/reports/totals";
 import { userStateFor } from "../src/state/for-user";
 import { reportTaskStore } from "../src/tasks/report-tasks";
 import type { TenantContext } from "../src/tenant/context";
+import { GIVE_UP_AFTER, MOST_FAILURES, nextCheckIn, RUNNING_EVERY, SLOWEST, WAITING_EVERY } from "../widgets/src/task-status/polling";
 import { connectNewUser, connectToCompany, type TestUser } from "./auth-helper";
 import { mcpHttpRequest, WITH_TASKS } from "./mcp-client";
 
@@ -349,6 +350,20 @@ describe("the plain tools and the new statuses", () => {
     expect((await plain(memberToken, "get_report_status", handle.taskId)).structuredContent).toMatchObject({ status: "cancelled", finished: true, error: END_REASONS.cancelledByUser });
   });
 
+  // What the TaskStatus widget draws (prompt 5).
+  it("get_report_status gives real numbers for progress, and none before the orders are counted", async () => {
+    const id = await makeReport(member.userId, { state: "running", step: "load-page-1", answered: "accepted" });
+    await loadPage(env, runOf(id, member.userId), { page: 1, after: "0", upTo: "999999999" });
+    const show = async () => (await plain(memberToken, "get_report_status", id)).structuredContent;
+    expect(await show()).toMatchObject({ period: "December 2025 to December 2026", status: "running", progress: { orders_read: 50, orders_total: 184 } });
+    await withDb(url, (db) => db.query("UPDATE reports SET order_count = NULL WHERE report_id = $1", [id]));
+    expect(await show()).not.toHaveProperty("progress");
+    await cancel(id);
+    expect(await show()).not.toHaveProperty("progress");
+    // Another company's widget gets no more than its model does.
+    expect((await plain(outsider.token, "get_report_status", id)).isError).toBe(true);
+  });
+
   it("approve_report refuses both", async () => {
     const id = await makeReport(member.userId);
     for (const pattern of [/no draft to approve/, /can't be approved any more/]) {
@@ -362,5 +377,25 @@ describe("the plain tools and the new statuses", () => {
   it("the connector may not change a report's period", async () => {
     const asConnector = forTenant(env.HYPERDRIVE.connectionString, orgId);
     await expect(asConnector((db) => db.query("UPDATE reports SET month_count = 60"), { write: true })).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("when the TaskStatus widget asks again", () => {
+  const ask = (status: Parameters<typeof nextCheckIn>[0]["status"], failures = 0, watchedMs = 0) => nextCheckIn({ status, failures, watchedMs });
+
+  it("asks often while the report is built, and less often while it waits for an answer", () => {
+    expect(ask("running")).toBe(RUNNING_EVERY);
+    expect(ask("awaiting_input")).toBe(WAITING_EVERY);
+  });
+
+  it("stops when nothing more will change soon", () => {
+    for (const status of ["awaiting_approval", "published", "refused", "expired", "failed", "cancelled"] as const) expect(ask(status), status).toBeNull();
+  });
+
+  it("slows down after errors, and gives up after too many or after a long time", () => {
+    expect([1, 2, 3, 4].map((n) => ask("running", n))).toEqual([2 * RUNNING_EVERY, 4 * RUNNING_EVERY, 8 * RUNNING_EVERY, SLOWEST]);
+    expect(ask("running", MOST_FAILURES)).toBeNull();
+    expect(ask("running", 0, GIVE_UP_AFTER - 1)).toBe(RUNNING_EVERY);
+    expect(ask("running", 0, GIVE_UP_AFTER)).toBeNull();
   });
 });

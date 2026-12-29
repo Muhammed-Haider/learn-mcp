@@ -332,7 +332,7 @@ describe("guessed IDs and handles", () => {
     // same HTML, and none of it may hold B's data.
     const [listA, listB] = await Promise.all([call(a.token, "resources/list", {}), call(b.token, "resources/list", {})]);
     const uris = (listA.body.result?.resources ?? []).map((r) => r.uri).sort();
-    expect(uris).toEqual(["ui://stockroom/order-form.v1.html", "ui://stockroom/orders-table.v1.html", "ui://stockroom/sales-chart.v1.html"]);
+    expect(uris).toEqual(["ui://stockroom/order-form.v1.html", "ui://stockroom/orders-table.v1.html", "ui://stockroom/sales-chart.v1.html", "ui://stockroom/task-status.v1.html"]);
     expect(listB.body.result?.resources).toEqual(listA.body.result?.resources);
     expectNoSecret(listA.raw, "resources/list");
     for (const uri of uris) {

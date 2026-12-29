@@ -6,6 +6,7 @@ import { RESOURCE_MIME_TYPE, registerAppResource } from "@modelcontextprotocol/e
 import orderFormHtml from "../../widgets/dist/order-form/index.html?raw";
 import ordersTableHtml from "../../widgets/dist/orders-table/index.html?raw";
 import salesChartHtml from "../../widgets/dist/sales-chart/index.html?raw";
+import taskStatusHtml from "../../widgets/dist/task-status/index.html?raw";
 
 // The widgets this server offers, as MCP Apps UI resources. A tool shows one
 // by naming its URI in _meta.ui.resourceUri; the host then reads the resource
@@ -22,6 +23,7 @@ export const WIDGET_URIS = {
   ordersTable: "ui://stockroom/orders-table.v1.html",
   salesChart: "ui://stockroom/sales-chart.v1.html",
   orderForm: "ui://stockroom/order-form.v1.html",
+  taskStatus: "ui://stockroom/task-status.v1.html",
 } as const;
 
 const WIDGETS = [
@@ -31,6 +33,8 @@ const WIDGETS = [
     description: "Stockroom sales chart, shown with get_sales_summary: totals, plus a trend line by month or bars by product or customer." },
   { name: "order_form_widget", title: "Order form", uri: WIDGET_URIS.orderForm, html: orderFormHtml,
     description: "Stockroom order form, shown with start_order: the user picks a customer and products and creates the order." },
+  { name: "task_status_widget", title: "Report status", uri: WIDGET_URIS.taskStatus, html: taskStatusHtml,
+    description: "Stockroom report status, shown with get_report_status: live progress while a sales report is built, then the report itself." },
 ];
 
 export function registerWidgets(server: McpServer): void {

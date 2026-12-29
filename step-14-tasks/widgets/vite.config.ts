@@ -16,7 +16,7 @@ import { viteSingleFile } from "vite-plugin-singlefile";
 // The widgets this step builds. Each has src/<name>/index.html and main.tsx,
 // and is built to dist/<name>/index.html, which src/widgets/resources.ts
 // imports into the Worker.
-export const WIDGETS = ["orders-table", "sales-chart", "order-form"] as const;
+export const WIDGETS = ["orders-table", "sales-chart", "order-form", "task-status"] as const;
 export type WidgetName = (typeof WIDGETS)[number];
 
 // This folder. Paths, not URLs: the Workers types loaded for the Worker
