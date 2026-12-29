@@ -104,9 +104,9 @@ export function reportTaskStore(db: Db, workflow: Pick<Workflow<ReportParams>, "
         if (row.status !== "awaiting_input" || !Object.hasOwn(inputResponses, CONFIRM_KEY)) return true;
         const response = formAnswer.safeParse(inputResponses[CONFIRM_KEY]);
         if (!response.success) {
-          throw new ProtocolError(ProtocolErrorCode.InvalidParams, `inputResponses["${CONFIRM_KEY}"] must be an elicitation result: an action, and for "accept" the content { "confirm": true or false }.`);
+          throw new ProtocolError(ProtocolErrorCode.InvalidParams, `inputResponses["${CONFIRM_KEY}"] must be an elicitation result: an action, and for "accept" the content { "confirm": true } to go on; false or no "confirm" cancels.`);
         }
-        const yes = response.data.action === "accept" && response.data.content.confirm;
+        const yes = response.data.action === "accept" && response.data.content?.confirm === true;
         await db((client) => saveAnswer(client, ctx.orgId, row.id, ctx.userId, yes ? "accepted" : "declined"), { write: true });
         // Also when an earlier answer was already saved: its wake-up may have
         // failed, and a second one does no harm. The run reads Neon.

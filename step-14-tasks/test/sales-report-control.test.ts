@@ -140,7 +140,9 @@ describe("a period of more than 12 months", () => {
     const asked = await getTask(handle.taskId);
     expect(asked.status).toBe("input_required");
     expect(Object.keys(asked.inputRequests)).toEqual([CONFIRM_KEY]);
-    expect(asked.inputRequests[CONFIRM_KEY]).toMatchObject({ method: "elicitation/create", params: { mode: "form", requestedSchema: { required: ["confirm"] } } });
+    expect(asked.inputRequests[CONFIRM_KEY]).toMatchObject({ method: "elicitation/create", params: { mode: "form", requestedSchema: { properties: { confirm: { type: "boolean" } } } } });
+    // Clients differ on a required checkbox, so it isn't one.
+    expect(asked.inputRequests[CONFIRM_KEY].params.requestedSchema).not.toHaveProperty("required");
     expect(asked.inputRequests[CONFIRM_KEY].params.message).toMatch(/13 months, December 2025 to December 2026, with 184 orders/);
 
     expect((await answer(handle.taskId, YES)).result).toMatchObject({ resultType: "complete" });
@@ -164,6 +166,8 @@ describe("a period of more than 12 months", () => {
 
   it.each([
     ["no in the form", { action: "accept", content: { confirm: false } }],
+    ["the form sent with the box left out", { action: "accept", content: {} }],
+    ["the form sent with no content at all", { action: "accept" }],
     ["decline", { action: "decline" }],
     ["a closed form", { action: "cancel" }],
   ])("is cancelled after %s", async (_what, response) => {
@@ -296,6 +300,40 @@ describe("tasks/cancel", () => {
     expect(next.taskId).not.toBe(handle.taskId);
     await (await runs.get()).at(-1)!.waitForStepResult({ name: "check-start" });
     expect((await getTask(handle.taskId)).status).toBe("cancelled");
+  });
+
+  it("terminates a run in the middle of its work, not only one that waits", async () => {
+    await using runs = await introspectWorkflow(env.SALES_REPORTS);
+    // Reading the orders keeps failing, so the run stays between two tries.
+    await runs.modifyAll(async (m) => {
+      await m.mockStepError({ name: "load-page-1" }, new Error("simulated Neon outage"));
+    });
+    const { result: handle } = await generate(YEAR_TO_NOV);
+    const [instance] = await runs.get();
+    await instance!.waitForStepResult({ name: "check-start" });
+    expect((await getTask(handle.taskId)).status).toBe("working");
+    expect((await cancel(handle.taskId)).result).toMatchObject({ resultType: "complete" });
+    await instance!.waitForStatus("terminated");
+    expect(await rowOf(handle.taskId)).toMatchObject({ status: "cancelled", end_reason: END_REASONS.cancelledByUser, summary: null });
+  });
+
+  it("from another company is refused like a made-up ID, and the real run goes on", async () => {
+    await using runs = await introspectWorkflow(env.SALES_REPORTS);
+    const { result: handle } = await generate(LONG);
+    const [instance] = await runs.get();
+    await instance!.waitForStepResult({ name: "check-start" });
+    const before = await rowOf(handle.taskId);
+    for (const taskId of [handle.taskId, crypto.randomUUID()]) {
+      expect((await send(outsider.token, "tasks/get", { taskId })).error).toEqual(NOT_FOUND);
+      expect((await answer(taskId, YES, outsider.token)).error).toEqual(NOT_FOUND);
+      expect((await cancel(taskId, outsider.token)).error).toEqual(NOT_FOUND);
+    }
+    expect(await rowOf(handle.taskId)).toEqual(before);
+    // The run wasn't stopped or woken: its owner can still answer, and gets the report.
+    expect((await getTask(handle.taskId)).status).toBe("input_required");
+    expect((await answer(handle.taskId, YES)).error).toBeUndefined();
+    await instance!.waitForStepResult({ name: "save-report" });
+    expect((await getTask(handle.taskId)).status).toBe("completed");
   });
 
   it("changes nothing once the draft is saved, and leaves the run that waits for approval alone", async () => {
