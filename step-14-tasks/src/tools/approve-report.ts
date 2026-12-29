@@ -3,8 +3,9 @@ import { z } from "zod";
 import type { Db } from "../db/client";
 import { logToolFailure } from "../log";
 import { type Approval, APPROVAL_EVENT } from "../reports/approval";
-import type { ReportParams } from "../reports/params";
-import { readReport } from "../reports/read";
+import { type ReportParams, periodParams } from "../reports/params";
+import { isCalendarYear, periodInWords } from "../reports/period";
+import { readReport, rowPeriod } from "../reports/read";
 import { ensureRun } from "../reports/start";
 import type { TenantContext } from "../tenant/context";
 import { databaseError, REPORT_NOT_FOUND, toolError } from "./errors";
@@ -59,16 +60,22 @@ export function registerApproveReport(
         return databaseError(ctx, "approve_report", error, "Nothing was approved. Try the same call again in a few seconds.");
       }
       if (!report) return toolError(REPORT_NOT_FOUND);
+      const period = rowPeriod(report);
+      const name = periodInWords(period);
       const reply = (status: "approval_sent" | "published", text: string) => ({
         content: [{ type: "text" as const, text }],
         structuredContent: { run_id, year: report.year, status },
       });
-      if (report.status === "published") return reply("published", `The ${report.year} report is already published, so nothing changed.`);
+      if (report.status === "published") return reply("published", `The ${name} report is already published, so nothing changed.`);
       if (report.status === "running") {
-        return toolError(`The ${report.year} report is still being built, so there is no draft to approve yet. Check it with get_report_status, and show the user the draft first.`);
+        return toolError(`The ${name} report is still being built, so there is no draft to approve yet. Check it with get_report_status, and show the user the draft first.`);
+      }
+      if (report.status === "awaiting_input") {
+        return toolError(`The ${name} report isn't built yet: it waits for the person who started it to confirm the long period, so there is no draft to approve. Nothing was approved.`);
       }
       if (report.status !== "awaiting_approval") {
-        return toolError(`The ${report.year} report can't be approved any more. ${report.end_reason ?? ""} To make a new one, call start_sales_report with the same year.`);
+        const again = isCalendarYear(period) ? "start_sales_report with the same year" : "generate_sales_report with the same months";
+        return toolError(`The ${name} report can't be approved any more. ${report.end_reason ?? ""} To make a new one, call ${again}.`);
       }
 
       try {
@@ -76,14 +83,14 @@ export function registerApproveReport(
         // starts it again for the person whose report it is, and check-start
         // sends it straight to the wait. An event that arrives before the wait
         // begins is kept for it.
-        await ensureRun(workflow, run_id, { v: 1, tenant: { orgId: ctx.orgId, userId: report.started_by, requestId: ctx.requestId }, year: report.year });
+        await ensureRun(workflow, run_id, { v: 1, tenant: { orgId: ctx.orgId, userId: report.started_by, requestId: ctx.requestId }, ...periodParams(period) });
         const payload: Approval = { approverId: ctx.userId, requestId: ctx.requestId };
         await (await workflow.get(run_id)).sendEvent({ type: APPROVAL_EVENT, payload });
       } catch (error) {
         logToolFailure(ctx, "approve_report", error);
         return toolError("The approval may not have been sent, so don't tell the user the report is approved. Check get_report_status in a few seconds; if it still says awaiting_approval, call approve_report again. That can't publish it twice.");
       }
-      return reply("approval_sent", `Approval sent for the ${report.year} report, run ${run_id}. It isn't published yet: the last checks are running. Check get_report_status in about 10 seconds, and only then tell the user how it ended.`);
+      return reply("approval_sent", `Approval sent for the ${name} report, run ${run_id}. It isn't published yet: the last checks are running. Check get_report_status in about 10 seconds, and only then tell the user how it ended.`);
     },
   );
 }

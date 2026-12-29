@@ -2,12 +2,14 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloud
 import { NonRetryableError } from "cloudflare:workflows";
 import { z } from "zod";
 import { type Approval, APPROVAL_EVENT, APPROVAL_TIMEOUT, approval, isTimeout } from "./approval";
-import { type ReportParams, reportParams, type ReportRun } from "./params";
-import { checkStart, expireReport, loadPage, publishReport, recordFailure, saveReport } from "./steps";
+import { ANSWER_EVENT, ANSWER_TIMEOUT } from "./confirmation";
+import { periodOf, type ReportParams, reportParams, type ReportRun } from "./params";
+import { checkStart, expireReport, loadPage, publishReport, readAnswer, recordFailure, saveReport } from "./steps";
 import { combinePages, type PageTotals } from "./totals";
 
-// generate_sales_report (step 13): one year of a company's sales, built as
-// saved steps, and published once an admin approves it.
+// generate_sales_report (step 13): a year of a company's sales, or since step
+// 14 any run of months, built as saved steps and published once an admin
+// approves it. Over a year, it first waits for the user to confirm.
 //
 // HOW IT SURVIVES A CRASH. Cloudflare saves what each step returns. After a
 // crash, a deploy or a wait, run() starts again from the top, but a finished
@@ -53,6 +55,10 @@ export class GenerateSalesReport extends WorkflowEntrypoint<Env, ReportParams> {
     // Also "awaiting_approval": a run that was started over after its draft was
     // saved doesn't build the draft again, but goes on to wait for approval.
     if (start.stopped !== null) return start.stopped;
+    if (start.confirm === "wait" || start.confirm === "answered") {
+      const stopped = await this.waitForAnswer(run, step, start.confirm);
+      if (stopped !== null) return stopped;
+    }
 
     // After a restart this loop runs again from page 1, but each finished page
     // comes back from storage, so it soon reaches the page it was on.
@@ -67,9 +73,29 @@ export class GenerateSalesReport extends WorkflowEntrypoint<Env, ReportParams> {
     }
 
     // SAFE TO REPEAT: arithmetic on saved results, so the answer is the same.
-    const totals = await step.do("compute-totals", async () => combinePages(pages));
+    const totals = await step.do("compute-totals", async () => combinePages(pages, periodOf(run)));
 
     return (await step.do("save-report", DATABASE_STEP, () => saveReport(this.env, run, totals))).status;
+  }
+
+  // Null when the user said yes, or the status the report was left in. It
+  // waits like the approval below. The event says only "look now": the answer
+  // is in Neon, so the timeout looks there too, in case the event got lost.
+  private async waitForAnswer(run: ReportRun, step: WorkflowStep, confirm: "wait" | "answered"): Promise<string | null> {
+    let woke: "event" | "timeout" | "error" = "event";
+    let problem: unknown = new Error("The run was woken without a saved answer");
+    if (confirm === "wait") {
+      try {
+        await step.waitForEvent("wait-for-answer", { type: ANSWER_EVENT, timeout: ANSWER_TIMEOUT });
+      } catch (error) {
+        woke = isTimeout(error) ? "timeout" : "error";
+        problem = error;
+      }
+    }
+    const { stopped } = await step.do("read-answer", DATABASE_STEP, () => readAnswer(this.env, run, woke));
+    // Not an answer and not a timeout either: a failure.
+    if (stopped === "awaiting_input") throw problem;
+    return stopped;
   }
 
   // WHILE IT WAITS nothing runs: Cloudflare keeps the saved step results, puts

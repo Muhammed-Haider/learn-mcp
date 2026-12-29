@@ -2,8 +2,9 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Db } from "../db/client";
 import type { ReportParams } from "../reports/params";
+import { calendarYear } from "../reports/period";
 import type { TenantContext } from "../tenant/context";
-import { startedInWords, startReport, yearInput } from "./start-report";
+import { startedInWords, startReport } from "./start-report";
 import type { LimitWrite } from "./write-limit";
 
 // start_sales_report (step 13): records a report, starts its Workflow run and
@@ -18,6 +19,8 @@ export function registerStartSalesReport(
   ctx: TenantContext,
   limitWrite: LimitWrite,
 ): void {
+  // The server is built for each request, so this is always the current year.
+  const thisYear = new Date().getUTCFullYear();
   server.registerTool(
     "start_sales_report",
     {
@@ -29,7 +32,14 @@ export function registerStartSalesReport(
         "a yearly REPORT to be made. It returns a run ID right away and works in the background, so don't tell the user " +
         "the report is ready: check with get_report_status. While the user has an unfinished report for that year, " +
         "calling it again returns the same run ID and starts nothing new. Once that report has ended, it starts another one.",
-      inputSchema: z.object({ year: yearInput() }),
+      inputSchema: z.object({
+        year: z
+          .number()
+          .int()
+          .min(2000, "The year must be 2000 or later.")
+          .max(thisYear, `The year can't be in the future: at most ${thisYear}.`)
+          .describe("The calendar year to report on, such as 2026. The current year covers the orders so far."),
+      }),
       outputSchema: z.object({
         run_id: z.string(),
         year: z.number(),
@@ -46,11 +56,11 @@ export function registerStartSalesReport(
       const refused = await limitWrite("start_sales_report");
       if (refused) return refused;
 
-      const started = await startReport("start_sales_report", db, workflow, ctx, year);
+      const started = await startReport("start_sales_report", db, workflow, ctx, calendarYear(year));
       if (!started.ok) return started.reply;
       const { report } = started;
       return {
-        content: [{ type: "text", text: startedInWords(report, year) }],
+        content: [{ type: "text", text: startedInWords(report, calendarYear(year)) }],
         structuredContent: {
           run_id: report.id,
           year,

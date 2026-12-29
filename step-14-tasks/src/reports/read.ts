@@ -1,10 +1,16 @@
 import type pg from "pg";
-import type { ReportStatus, StoredSummary } from "./reports";
+import type { Period } from "./period";
+import type { Answer, ReportStatus, StoredSummary } from "./reports";
 
 export interface ReportRow {
   id: string;
   started_by: string;
   year: number;
+  first_month: number;
+  month_count: number;
+  order_count: number | null;
+  orders_read: number;
+  answer: Answer | null;
   status: ReportStatus;
   current_step: string;
   end_reason: string | null;
@@ -16,8 +22,10 @@ export interface ReportRow {
   quiet: boolean;
 }
 
+export const rowPeriod = (row: Pick<ReportRow, "year" | "first_month" | "month_count">): Period => ({ year: row.year, firstMonth: row.first_month, monthCount: row.month_count });
+
 const COLUMNS = `
-         report_id::text AS id, started_by, year, status, current_step, end_reason, summary,
+         report_id::text AS id, started_by, year, first_month, month_count, order_count, orders_read, answer, status, current_step, end_reason, summary,
          to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS started_at,
          to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS updated_at,
          CASE WHEN status = 'published' THEN to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') END AS published_at,

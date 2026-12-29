@@ -153,7 +153,7 @@ describe("every tool, called as company A, shows nothing of company B", () => {
     get_import_status: [{}],
     // Step 13: a year without orders, so the run it starts ends at once.
     start_sales_report: [{ year: 2001 }],
-    generate_sales_report: [{ year: 2002 }],
+    generate_sales_report: [{ start_month: "2002-01", end_month: "2002-06" }],
     // Its own latest, and B's reports, filled in below.
     get_report_status: [{}],
     approve_report: [], // filled in below with B's draft
@@ -229,7 +229,7 @@ describe("every tool, called as company A, shows nothing of company B", () => {
       expect((await tool(b, "get_report_status", { run_id })).raw).toContain(SECRET_CUSTOMER); // B can read it
     }
     // Step 14: the same reports as tasks. For A they don't exist, by any method.
-    const task = (user: TestUser, method: string, taskId: string) => call(user.token, method, { taskId, ...(method === "tasks/update" && { inputResponses: {} }) }, WITH_TASKS);
+    const task = (user: TestUser, method: string, taskId: string) => call(user.token, method, { taskId, ...(method === "tasks/update" && { inputResponses: { confirm_long_report: { action: "accept", content: { confirm: true } } } }) }, WITH_TASKS);
     for (const method of ["tasks/get", "tasks/update", "tasks/cancel"]) {
       const noTask = await task(a, method, crypto.randomUUID());
       expect(noTask.body.error, noTask.raw).toMatchObject({ code: -32602, message: "Task not found" });

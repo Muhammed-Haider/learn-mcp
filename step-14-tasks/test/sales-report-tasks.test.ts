@@ -28,7 +28,7 @@ async function send(token: string, method: string, params: Record<string, unknow
   const response = await exports.default.fetch(mcpHttpRequest(method, params, 1, token, capabilities));
   return (await response.json()) as Reply;
 }
-const generate = (token: string, capabilities?: Record<string, unknown>) => send(token, "tools/call", { name: "generate_sales_report", arguments: { year: YEAR } }, capabilities);
+const generate = (token: string, capabilities?: Record<string, unknown>) => send(token, "tools/call", { name: "generate_sales_report", arguments: { start_month: `${YEAR}-01`, end_month: `${YEAR}-12` } }, capabilities);
 const getTask = (token: string, taskId: string, capabilities?: Record<string, unknown>) => send(token, "tasks/get", { taskId }, capabilities);
 const NOT_FOUND = { code: -32602, message: "Task not found" };
 
@@ -88,7 +88,7 @@ describe("generate_sales_report for a client with Tasks", () => {
     const { result: task } = await getTask(memberToken, handle.taskId);
     expect(task).toMatchObject({
       resultType: "complete", status: "completed", taskId: handle.taskId, createdAt: handle.createdAt,
-      result: { structuredContent: { run_id: handle.taskId, year: YEAR, status: "draft", summary: { orders: 169 } } },
+      result: { structuredContent: { run_id: handle.taskId, start_month: "2026-01", end_month: "2026-12", status: "draft", summary: { orders: 169 } } },
     });
     expect(task.result.content[0].text).toMatch(/DRAFT.*approve_report.*get_report_status/s);
   });
@@ -117,7 +117,7 @@ describe("generate_sales_report for a client without Tasks", () => {
     const { result } = await generate(memberToken, {});
     expect(result.resultType).not.toBe("task");
     expect(result).not.toHaveProperty("taskId");
-    expect(result.structuredContent).toMatchObject({ year: YEAR, status: "running", already_started: false });
+    expect(result.structuredContent).toMatchObject({ start_month: "2026-01", status: "running", already_started: false });
     expect(result.content[0].text).toMatch(/get_report_status/);
     await (await runs.get())[0]!.waitForStepResult({ name: "save-report" });
     const shown = await send(memberToken, "tools/call", { name: "get_report_status", arguments: { run_id: result.structuredContent.run_id } }, {});

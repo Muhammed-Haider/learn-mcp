@@ -42,15 +42,16 @@ function byRevenue(a: Ranked, b: Ranked): number {
 
 // An order is on exactly one page, with all its lines, so adding the pages'
 // order counts never counts one twice.
-export function combinePages(pages: PageTotals[]): ReportTotals {
-  // All 12 months, so a month without sales shows as zero instead of missing.
-  const months = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, orders: 0, units: 0, cents: 0n }));
+export function combinePages(pages: PageTotals[], { firstMonth, monthCount } = { firstMonth: 1, monthCount: 12 }): ReportTotals {
+  // Every month of the period, so one without sales shows as zero instead of
+  // missing. Numbered from January of the report's year (./period.ts).
+  const months = Array.from({ length: monthCount }, (_, i) => ({ month: firstMonth + i, orders: 0, units: 0, cents: 0n }));
   const products = new Map<string, { id: string; units: number; cents: bigint }>();
   const customers = new Map<string, { id: string; orders: number; cents: bigint }>();
 
   for (const page of pages) {
     for (const m of page.months) {
-      const total = months[m.month - 1]!;
+      const total = months[m.month - firstMonth]!;
       total.orders += m.orders;
       total.units += m.units;
       total.cents += BigInt(m.cents);
